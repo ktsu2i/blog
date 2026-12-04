@@ -9,3 +9,4 @@ registries:
 packages:
   - name: jdx/jactionlint@v2.3.0
   - name: suzuki-shunsuke/ghalint@v1.5.7
+  - name: hashicorp/terraform@v1.17.3

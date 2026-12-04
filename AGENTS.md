@@ -26,6 +26,7 @@ pnpm test:lighthouse   # Lighthouse CI against a fresh build (config and budgets
 jactionlint            # Lint workflows (actionlint fork, installed via aqua: `aqua i -l`)
 ghalint run            # Workflow security policy check (installed via aqua)
 gh actions-lock --no-narrow  # Regenerate .github/workflows/actions.lock after changing an action SHA
+terraform -chdir=infra plan  # Cloudflare zone settings (WAF); see infra/README.md
 ```
 
 Before finishing a change, run `pnpm lint`, `pnpm typecheck`, `pnpm format:check`, `pnpm knip` and `pnpm test:coverage`; CI runs all of them. Run the Playwright suites too when UI changes.
