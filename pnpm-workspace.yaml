@@ -1,7 +1,6 @@
 packages: []
 allowBuilds:
   esbuild: false
-  lefthook: true
   msw: false
   sharp: false
   workerd: true
