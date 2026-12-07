@@ -7,7 +7,7 @@ const { version } = playwrightPackage;
 const browserPort = 3001;
 // Pinned by digest because the tag gets re-pushed and changes rendering
 const browserImageDigest =
-  "sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f";
+  "sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5";
 
 const desktop = { width: 1280, height: 800 };
 const mobile = { width: 375, height: 667 };
