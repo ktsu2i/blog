@@ -68,7 +68,6 @@
     "cf": "1.0.0-rc.7",
     "jsdom": "31.0.1",
     "knip": "6.52.0",
-    "lefthook": "2.3.1",
     "oxfmt": "0.81.0",
     "oxlint": "1.96.0",
     "oxlint-tsgolint": "7.0.2009",

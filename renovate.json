@@ -9,11 +9,6 @@
       "allowedVersions": "<7"
     },
     {
-      "description": "lefthook 2.2.2 lacks npm provenance and is blocked by trustPolicy: no-downgrade",
-      "matchPackageNames": ["lefthook"],
-      "allowedVersions": "!/^2\\.2\\.2$/"
-    },
-    {
       "description": "Node majors are chosen by hand to match the Cloudflare build image; @types/node follows .node-version",
       "matchDepNames": ["node", "@types/node"],
       "matchUpdateTypes": ["major"],

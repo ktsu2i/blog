@@ -1,0 +1,47 @@
+amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
+
+// node_modules/.bin is not on PATH in git hooks, so frontend tools run through pnpm.
+local linters = new Mapping<String, Step> {
+    ["forbid_yml"] {
+        glob = List("**/*.yml")
+        check = """
+            echo "Use the .yaml extension instead of .yml:"
+            printf '  %s\\n' {{files}}
+            exit 1
+            """
+    }
+    ["oxfmt"] = (Builtins.oxfmt) {
+        check = "pnpm exec oxfmt --check --no-error-on-unmatched-pattern {{files}}"
+        check_diff = "hk util format-diff {{files}} -- pnpm exec oxfmt --stdin-filepath {}"
+        fix = "pnpm exec oxfmt --write --no-error-on-unmatched-pattern {{files}}"
+    }
+    ["oxlint"] {
+        glob = List("**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts")
+        // oxfmt also writes these files.
+        depends = "oxfmt"
+        check = "pnpm exec oxlint --type-aware --no-error-on-unmatched-pattern {{files}}"
+    }
+    ["prettier"] {
+        glob = List("**/*.astro")
+        check = "pnpm exec prettier --check {{files}}"
+        fix = "pnpm exec prettier --write {{files}}"
+    }
+    ["jactionlint"] = Builtins.jactionlint
+    ["ghalint"] = Builtins.ghalint_workflow
+}
+
+hooks {
+    ["pre-commit"] {
+        fix = true
+        stash = "git"
+        steps = linters
+    }
+    ["check"] {
+        steps = linters
+    }
+    ["fix"] {
+        fix = true
+        steps = linters
+    }
+}

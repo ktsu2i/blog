@@ -2,11 +2,12 @@
 
 ktsu2i.dev — Kaito Tsutsui's personal blog and portfolio (https://ktsu2i.dev). It merges posts from three sources (local MDX, Zenn, Bengo4) into one feed.
 
-Stack: Astro 7 + React 19, Tailwind CSS v4 + shadcn/ui, pnpm, deployed to Cloudflare Workers with the `cf` CLI (config: `cloudflare.config.ts`).
+Stack: Astro 7 + React 19, Tailwind CSS v4 + shadcn/ui, pnpm, mise + hk for tools and git hooks, deployed to Cloudflare Workers with the `cf` CLI (config: `cloudflare.config.ts`).
 
 ## Commands
 
 ```bash
+mise install           # Once per clone: install Node and the CLI tools in mise.toml, and the hk pre-commit hook
 pnpm dev               # Dev server on port 3000
 pnpm build             # Build; the prebuild hook fetches Bengo4 posts first (CI skips it and runs `astro build`)
 pnpm preview           # Serve the build output
@@ -23,8 +24,9 @@ pnpm test:vrt          # Playwright VRT; needs Docker (browser runs in the offic
 pnpm test:vrt:update   # Update baselines in tests/vrt/__screenshots__/
 pnpm test:a11y         # Playwright + axe-core, WCAG 2.2 AA, same Docker browser and 4 projects as VRT
 pnpm test:lighthouse   # Lighthouse CI against a fresh build (config and budgets: lighthouserc.json)
-jactionlint            # Lint workflows (actionlint fork, installed via aqua: `aqua i -l`)
-ghalint run            # Workflow security policy check (installed via aqua)
+hk check --all         # Run the pre-commit checks on the whole repo (`hk fix --all` applies fixes)
+jactionlint            # Lint workflows (actionlint fork)
+ghalint run            # Workflow security policy check
 gh actions-lock --no-narrow  # Regenerate .github/workflows/actions.lock after changing an action SHA
 ```
 
@@ -35,9 +37,10 @@ Before finishing a change, run `pnpm lint`, `pnpm typecheck`, `pnpm format:check
 - Code comments are in English and terse: one or two lines stating only the non-obvious constraint.
 - Commits and PR titles/bodies are in English and follow Conventional Commits. Use the `commit` and `create-pr` skills.
 - Tests sit next to the implementation as `*.test.ts(x)`. Tests for `src/pages/` go in `src/pages/__tests__/`, because Astro treats every other file there as a route (`_`-prefixed paths are ignored). Shared setup and mocks live in `tests/`, VRT in `tests/vrt/` and a11y tests in `tests/a11y/`.
-- Use the `.yaml` extension, never `.yml` (enforced by the `forbid-yml` lefthook job).
+- Use the `.yaml` extension, never `.yml` (enforced by the `forbid_yml` hk step).
 - Dependencies are pinned to exact versions (`savePrefix: ""`). pnpm 11 ignores `.npmrc`, so pnpm settings go in `pnpm-workspace.yaml`.
-- Git hooks are managed by lefthook and installed on `pnpm install`. Pre-commit runs oxlint, oxfmt and Prettier on staged files and re-stages the fixes.
+- Tools are managed by mise. Node is pinned in `.node-version` (Cloudflare reads it too) and pnpm by `packageManager`; hk, jactionlint, ghalint and shellcheck are pinned in `mise.toml` with checksums in `mise.lock`. After changing a version, run `mise lock --platform linux-x64,linux-arm64,macos-arm64,macos-x64`. CI installs the workflow linters with `jdx/mise-action`. mise 2026.12.3 or later is required.
+- Git hooks are managed by hk (`hk.pkl`) and installed by `mise install`. Pre-commit runs oxfmt, oxlint, Prettier, jactionlint and ghalint on staged files and stages the fixes. It does not run tests, typecheck or knip.
 
 ### GitHub Actions
 
