@@ -29,6 +29,15 @@ local linters = new Mapping<String, Step> {
     }
     ["jactionlint"] = Builtins.jactionlint
     ["ghalint"] = Builtins.ghalint_workflow
+    // Fix findings by hand rather than letting the hook rewrite workflows.
+    ["zizmor"] = (Builtins.zizmor) {
+        fix = null
+    }
+    // The builtin narrows SHA pins into tags; check lockfile coverage offline instead.
+    ["gh_actions_lock"] {
+        glob = List(".github/workflows/*.yaml", ".github/workflows/actions.lock")
+        check = "gh actions-lock --verify-local"
+    }
 }
 
 hooks {
