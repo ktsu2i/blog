@@ -23,10 +23,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          cache: true
-          require-lockfile: true
+          version: 2026.12.3
+          install_args: node pnpm
+
+      - run: pnpm install --frozen-lockfile
 
       - run: pnpm test:vrt
 

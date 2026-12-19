@@ -4,13 +4,14 @@
 min_version = "2026.12.3"
 
 [tools]
+pnpm = "12.14.0"
 "aqua:jdx/hk" = "2.15.0"
 "aqua:jdx/jactionlint" = "2.6.0"
 "aqua:koalaman/shellcheck" = "0.11.0"
 "aqua:suzuki-shunsuke/ghalint" = "1.6.0"
 
 [settings]
-# Node stays in .node-version for other tools; pnpm follows packageManager.
+# Node stays in .node-version because Cloudflare reads it.
 idiomatic_version_file_enable_tools = ["node"]
 lockfile = true
 locked = true
