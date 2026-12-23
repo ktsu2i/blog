@@ -60,6 +60,12 @@ Before finishing a change, run `pnpm lint`, `pnpm typecheck`, `pnpm format:check
 - **OG images** are generated with Satori + Sharp in `src/pages/og/` (shared logic in `src/lib/og-route.ts`).
 - **RSS** (`feed.xml`) includes local posts only.
 
+## Container image
+
+- The same `dist/` is also packaged as an nginx image for the homelab Kubernetes cluster (https://ktsu2i.dev itself is still served by Workers).
+- `.github/workflows/image.yaml` builds and smoke-tests it on PRs that touch the image files, and publishes `ghcr.io/ktsu2i/blog:<commit SHA>` for amd64 and arm64 on every push to `main`. It runs `pnpm build`, so Bengo4 posts are included.
+- `deploy/nginx.conf` reproduces Workers Assets behavior (localized 404 pages, trailing-slash redirects, `Cache-Control`). To check a change: `pnpm build && docker build -t blog:test . && deploy/smoke-test.sh blog:test`.
+
 ## Content sources
 
 ### Local posts
