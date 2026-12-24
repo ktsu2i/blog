@@ -27,8 +27,14 @@ local linters = new Mapping<String, Step> {
         check = "pnpm exec prettier --check {{files}}"
         fix = "pnpm exec prettier --write {{files}}"
     }
-    ["jactionlint"] = Builtins.jactionlint
-    ["ghalint"] = Builtins.ghalint_workflow
+    ["arbitre"] {
+        glob = List(".github/workflows/*.yaml")
+        batch = true
+        diagnostic_format = "sarif"
+        check = "arbitre --format sarif {{files}}"
+        check_diff = "hk util sarif-diff -- arbitre --format sarif {{files}}"
+        fix = "arbitre --fix {{files}}"
+    }
 }
 
 hooks {

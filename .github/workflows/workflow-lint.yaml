@@ -20,8 +20,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  jactionlint:
-    name: jactionlint
+  arbitre:
+    name: arbitre
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -34,29 +34,9 @@ jobs:
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: 2026.12.3
-          install_args: aqua:jdx/jactionlint aqua:koalaman/shellcheck
+          install_args: aqua:koalaman/shellcheck github:jdx/arbitre
 
-      - run: jactionlint --color
-
-  ghalint:
-    name: ghalint
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        with:
-          version: 2026.12.3
-          install_args: aqua:suzuki-shunsuke/ghalint
-
-      - run: ghalint run
-        env:
-          GHALINT_LOG_COLOR: always
+      - run: arbitre --color
 
   actions-lock:
     name: actions-lock
