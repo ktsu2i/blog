@@ -25,8 +25,7 @@ pnpm test:vrt:update   # Update baselines in tests/vrt/__screenshots__/
 pnpm test:a11y         # Playwright + axe-core, WCAG 2.2 AA, same Docker browser and 4 projects as VRT
 pnpm test:lighthouse   # Lighthouse CI against a fresh build (config and budgets: lighthouserc.json)
 hk check --all         # Run the pre-commit checks on the whole repo (`hk fix --all` applies fixes)
-jactionlint            # Lint workflows (actionlint fork)
-ghalint run            # Workflow security policy check
+arbitre                # Lint workflows: correctness, security and policy
 gh actions-lock --no-narrow  # Regenerate .github/workflows/actions.lock after changing an action SHA
 ```
 
@@ -39,8 +38,8 @@ Before finishing a change, run `pnpm lint`, `pnpm typecheck`, `pnpm format:check
 - Tests sit next to the implementation as `*.test.ts(x)`. Tests for `src/pages/` go in `src/pages/__tests__/`, because Astro treats every other file there as a route (`_`-prefixed paths are ignored). Shared setup and mocks live in `tests/`, VRT in `tests/vrt/` and a11y tests in `tests/a11y/`.
 - Use the `.yaml` extension, never `.yml` (enforced by the `forbid_yml` hk step).
 - Dependencies are pinned to exact versions (`savePrefix: ""`). pnpm 11 ignores `.npmrc`, so pnpm settings go in `pnpm-workspace.yaml`.
-- Tools are managed by mise. Node is pinned in `.node-version` (Cloudflare reads it too) and pnpm by `packageManager`; hk, jactionlint, ghalint and shellcheck are pinned in `mise.toml` with checksums in `mise.lock`. After changing a version, run `mise lock --platform linux-x64,linux-arm64,macos-arm64,macos-x64`. CI installs the workflow linters with `jdx/mise-action`. mise 2026.12.3 or later is required.
-- Git hooks are managed by hk (`hk.pkl`) and installed by `mise install`. Pre-commit runs oxfmt, oxlint, Prettier, jactionlint and ghalint on staged files and stages the fixes. It does not run tests, typecheck or knip.
+- Tools are managed by mise. Node is pinned in `.node-version` (Cloudflare reads it too) and pnpm by `packageManager`; hk, arbitre and shellcheck are pinned in `mise.toml` with checksums in `mise.lock`. After changing a version, run `mise lock --platform linux-x64,linux-arm64,macos-arm64,macos-x64`. CI installs the workflow linters with `jdx/mise-action`. mise 2026.12.3 or later is required.
+- Git hooks are managed by hk (`hk.pkl`) and installed by `mise install`. Pre-commit runs oxfmt, oxlint, Prettier and arbitre on staged files and stages the fixes. It does not run tests, typecheck or knip.
 
 ### GitHub Actions
 

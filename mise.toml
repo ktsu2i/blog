@@ -5,9 +5,8 @@ min_version = "2026.12.3"
 
 [tools]
 "aqua:jdx/hk" = "2.15.0"
-"aqua:jdx/jactionlint" = "2.6.0"
 "aqua:koalaman/shellcheck" = "0.11.0"
-"aqua:suzuki-shunsuke/ghalint" = "1.6.0"
+"github:jdx/arbitre" = "3.0.0"
 
 [settings]
 # Node stays in .node-version for other tools; pnpm follows packageManager.
