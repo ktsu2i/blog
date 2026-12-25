@@ -46,7 +46,6 @@ check /nope/ 404
 check /en/nope/ 404
 check /og/ 404
 check /en/og/ 404
-check /.assetsignore 404
 check_lang /nope/ ja
 check_lang /en/nope/ en
 check_lang /og/ ja

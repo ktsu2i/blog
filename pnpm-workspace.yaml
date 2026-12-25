@@ -3,7 +3,6 @@ allowBuilds:
   esbuild: false
   msw: false
   sharp: false
-  workerd: true
 strictDepBuilds: true
 trustPolicy: no-downgrade
 trustPolicyExclude:

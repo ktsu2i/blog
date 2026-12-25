@@ -14,7 +14,7 @@ export function compareByDateDesc(
   return new Date(b.date).getTime() - new Date(a.date).getTime();
 }
 
-// Pinned so the output doesn't depend on the build machine's TZ (UTC on Cloudflare)
+// Pinned so the output doesn't depend on the build machine's TZ (UTC on CI)
 const TIME_ZONE = "Asia/Tokyo";
 
 /** Display date in JST, e.g. "2026年2月25日" / "Feb 25, 2026" */

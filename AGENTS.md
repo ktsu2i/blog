@@ -2,7 +2,7 @@
 
 ktsu2i.dev — Kaito Tsutsui's personal blog and portfolio (https://ktsu2i.dev). It merges posts from three sources (local MDX, Zenn, Bengo4) into one feed.
 
-Stack: Astro 7 + React 19, Tailwind CSS v4 + shadcn/ui, pnpm, mise + hk for tools and git hooks, deployed to Cloudflare Workers with the `cf` CLI (config: `cloudflare.config.ts`).
+Stack: Astro 7 + React 19, Tailwind CSS v4 + shadcn/ui, pnpm, mise + hk for tools and git hooks, served by nginx on the homelab Kubernetes cluster (see [Container image](#container-image)).
 
 ## Commands
 
@@ -11,7 +11,6 @@ mise install           # Once per clone: install Node and the CLI tools in mise.
 pnpm dev               # Dev server on port 3000
 pnpm build             # Build; the prebuild hook fetches Bengo4 posts first (CI skips it and runs `astro build`)
 pnpm preview           # Serve the build output
-pnpm run deploy        # Deploy dist/ as an assets-only Worker with the cf CLI (`pnpm deploy` is a pnpm built-in)
 pnpm fetch:bengo4      # Fetch Bengo4 posts manually
 pnpm test              # Vitest
 pnpm test:coverage     # 100% coverage required on src/**/*.{ts,tsx}, excluding components/ui
@@ -38,7 +37,7 @@ Before finishing a change, run `pnpm lint`, `pnpm typecheck`, `pnpm format:check
 - Tests sit next to the implementation as `*.test.ts(x)`. Tests for `src/pages/` go in `src/pages/__tests__/`, because Astro treats every other file there as a route (`_`-prefixed paths are ignored). Shared setup and mocks live in `tests/`, VRT in `tests/vrt/` and a11y tests in `tests/a11y/`.
 - Use the `.yaml` extension, never `.yml` (enforced by the `forbid_yml` hk step).
 - Dependencies are pinned to exact versions (`savePrefix: ""`). pnpm 11 ignores `.npmrc`, so pnpm settings go in `pnpm-workspace.yaml`.
-- Tools are managed by mise. Node is pinned in `.node-version` (Cloudflare reads it too) and pnpm by `packageManager`; hk, arbitre and shellcheck are pinned in `mise.toml` with checksums in `mise.lock`. After changing a version, run `mise lock --platform linux-x64,linux-arm64,macos-arm64,macos-x64`. CI installs the workflow linters with `jdx/mise-action`. mise 2026.12.3 or later is required.
+- Tools are managed by mise. Node is pinned in `.node-version` and pnpm by `packageManager`; hk, arbitre and shellcheck are pinned in `mise.toml` with checksums in `mise.lock`. After changing a version, run `mise lock --platform linux-x64,linux-arm64,macos-arm64,macos-x64`. CI installs the workflow linters with `jdx/mise-action`. mise 2026.12.3 or later is required.
 - Git hooks are managed by hk (`hk.pkl`) and installed by `mise install`. Pre-commit runs oxfmt, oxlint, Prettier and arbitre on staged files and stages the fixes. It does not run tests, typecheck or knip.
 
 ### GitHub Actions
@@ -61,9 +60,9 @@ Before finishing a change, run `pnpm lint`, `pnpm typecheck`, `pnpm format:check
 
 ## Container image
 
-- The same `dist/` is also packaged as an nginx image for the homelab Kubernetes cluster (https://ktsu2i.dev itself is still served by Workers).
+- https://ktsu2i.dev is served from the homelab Kubernetes cluster by an nginx image that contains `dist/`.
 - `.github/workflows/image.yaml` builds and smoke-tests it on PRs that touch the image files, and publishes `ghcr.io/ktsu2i/blog:<commit SHA>` for amd64 and arm64 on every push to `main`. It runs `pnpm build`, so Bengo4 posts are included.
-- `deploy/nginx.conf` reproduces Workers Assets behavior (localized 404 pages, trailing-slash redirects, `Cache-Control`). To check a change: `pnpm build && docker build -t blog:test . && deploy/smoke-test.sh blog:test`.
+- `deploy/nginx.conf` handles localized 404 pages, trailing-slash redirects and `Cache-Control`. To check a change: `pnpm build && docker build -t blog:test . && deploy/smoke-test.sh blog:test`.
 
 ## Content sources
 
@@ -93,7 +92,7 @@ Add entries to `src/data/zenn.ts` by hand with `source: POST_SOURCES.ZENN`.
 
 ## Gotchas
 
-- **Trailing slashes**: `trailingSlash: "always"`. Every internal link must end with `/`, e.g. `getLocalePath("/blog/", locale)`. A missing slash causes a 307 redirect from Workers Assets in production and a 404 in dev and preview.
+- **Trailing slashes**: `trailingSlash: "always"`. Every internal link must end with `/`, e.g. `getLocalePath("/blog/", locale)`. A missing slash causes a 301 redirect from nginx in production and a 404 in dev and preview.
 - **Dates** are formatted in JST via `formatDate` / `toDateAttr` in `src/lib/utils.ts`; do not format dates with the host time zone.
 - **Remote images**: PostCard and TalkCard use `<Image>` from `astro:assets`, which converts images to WebP at build time and serves them from this site. That only happens for allowed domains: `res.cloudinary.com`, `cdn.image.st-hatena.com`, `tech.pepabo.com` and `files.speakerdeck.com`. Add the domain in `astro.config.mjs` when an external post uses a new OG image host; otherwise the original is loaded from the remote host. Local `/og/*.png` images are endpoint output and are not converted.
 - **VRT** masks the home page post list, since it changes whenever a post is added.
