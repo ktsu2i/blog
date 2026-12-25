@@ -57,7 +57,7 @@ jobs:
       packages: write
     timeout-minutes: 10
     env:
-      IMAGE: ghcr.io/${{ github.repository }}:${{ github.sha }}
+      IMAGE: ghcr.io/${{ github.repository }}:${{ github.run_number }}-${{ github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
