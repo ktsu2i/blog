@@ -118,7 +118,18 @@ export default defineConfig({
         remarkGfm,
         remarkMermaid,
         remarkXEmbed,
-        [remarkLinkCard, { cache: true, shortenUrl: true }],
+        [
+          remarkLinkCard,
+          {
+            cache: true,
+            shortenUrl: true,
+            // Links in descriptions would nest inside the card's <a>
+            ogTransformer: (og) => ({
+              ...og,
+              description: og.description.replace(/<[^>]*>/g, ""),
+            }),
+          },
+        ],
       ],
       rehypePlugins: [
         rehypeSlug,
