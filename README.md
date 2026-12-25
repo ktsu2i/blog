@@ -8,4 +8,4 @@ Personal blog and portfolio site by Kaito Tsutsui.
 
 - [Astro](https://astro.build/) + [React](https://react.dev/)
 - [Tailwind CSS](https://tailwindcss.com/) + [shadcn/ui](https://ui.shadcn.com/)
-- [Cloudflare Workers](https://workers.cloudflare.com/)
+- [nginx](https://nginx.org/) on a homelab [Kubernetes](https://kubernetes.io/) cluster

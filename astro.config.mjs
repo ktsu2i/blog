@@ -13,7 +13,7 @@ import remarkMermaid from "./src/lib/remark-mermaid";
 import rehypeSlug from "rehype-slug";
 import rehypeExternalLinks from "rehype-external-links";
 
-// Astro emits only the root 404 as 404.html; Cloudflare needs en/404.html too
+// Astro emits only the root 404 as 404.html; deploy/nginx.conf needs en/404.html too
 const localizedNotFound = {
   name: "localized-not-found",
   hooks: {

@@ -9,7 +9,7 @@
       "allowedVersions": "<7"
     },
     {
-      "description": "Node majors are chosen by hand to match the Cloudflare build image; @types/node follows .node-version",
+      "description": "Node majors are bumped by hand; @types/node follows .node-version",
       "matchDepNames": ["node", "@types/node"],
       "matchUpdateTypes": ["major"],
       "enabled": false

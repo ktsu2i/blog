@@ -1,6 +1,5 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["cloudflare.config.ts"],
   "ignore": ["src/components/ui/**"],
   "ignoreDependencies": [
     "@fontsource/geist-sans",
