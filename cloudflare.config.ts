@@ -11,6 +11,5 @@ export default defineConfig({
     assets: {
       notFoundHandling: "404-page",
     },
-    domains: ["ktsu2i.dev"],
   },
 });
