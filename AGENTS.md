@@ -61,7 +61,7 @@ Before finishing a change, run `pnpm lint`, `pnpm typecheck`, `pnpm format:check
 ## Container image
 
 - https://ktsu2i.dev is served from the homelab Kubernetes cluster by an nginx image that contains `dist/`.
-- `.github/workflows/image.yaml` builds and smoke-tests it on PRs that touch the image files, and publishes `ghcr.io/ktsu2i/blog:<commit SHA>` for amd64 and arm64 on every push to `main`. It runs `pnpm build`, so Bengo4 posts are included.
+- `.github/workflows/image.yaml` builds and smoke-tests it on PRs that touch the image files, and publishes `ghcr.io/ktsu2i/blog:<run number>-<commit SHA>` for amd64 and arm64 on every push to `main`. Flux in the homelab repository deploys the highest run number to staging, so keep this tag format. It runs `pnpm build`, so Bengo4 posts are included.
 - `deploy/nginx.conf` handles localized 404 pages, trailing-slash redirects and `Cache-Control`. To check a change: `pnpm build && docker build -t blog:test . && deploy/smoke-test.sh blog:test`.
 
 ## Content sources
