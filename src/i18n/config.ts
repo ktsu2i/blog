@@ -20,6 +20,9 @@ export interface Translations {
   "language.name": string;
 
   // Home
+  "home.subtitle": string;
+  "home.cta.blog": string;
+  "home.cta.about": string;
   "home.latestPosts": string;
   "home.viewAll": string;
 
