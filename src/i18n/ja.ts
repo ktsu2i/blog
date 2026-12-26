@@ -12,10 +12,6 @@ export const ja: Translations = {
   "language.code": "JA",
   "language.name": "日本語",
 
-  "home.subtitle":
-    "ソフトウェアエンジニアです。\nGo や TypeScript、AI 活用など、技術のことや登壇のことを書いています。",
-  "home.cta.blog": "ブログを見る",
-  "home.cta.about": "About",
   "home.latestPosts": "最新の投稿",
   "home.viewAll": "全記事を見る",
 

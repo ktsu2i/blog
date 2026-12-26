@@ -1,9 +1,6 @@
 ---
 import { ArrowRight } from "lucide-react";
-import { Image } from "astro:assets";
 import BaseLayout from "../../layouts/BaseLayout.astro";
-import avatar from "../../assets/avatar.jpg";
-import { buttonVariants } from "@/components/ui/button";
 import PostCard from "../post/PostCard.astro";
 import { listAllPosts } from "../../lib/feed";
 import {
@@ -15,61 +12,23 @@ import {
 const locale = getCurrentLocale(Astro);
 const t = useTranslations(locale);
 const posts = await listAllPosts(locale);
-const recent = posts.slice(0, 4);
+const recent = posts.slice(0, 6);
 ---
 
 <BaseLayout ogImage="/og/site.png">
-  <div class="space-y-12">
-    <section class="space-y-6 py-8">
-      <div class="flex items-center gap-4">
-        <Image
-          src={avatar}
-          alt=""
-          width={80}
-          height={80}
-          densities={[1, 2]}
-          loading="eager"
-          class="size-16 shrink-0 rounded-full bg-muted object-cover sm:size-20"
-        />
-        <div>
-          <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">
-            {t["profile.name"]}
-          </h1>
-          <p class="text-sm text-muted-foreground">
-            {[t["profile.altName"], "@ktsu2i"].filter(Boolean).join(" · ")}
-          </p>
-        </div>
-      </div>
-      <p class="max-w-prose whitespace-pre-line leading-relaxed text-muted-foreground">
-        {t["home.subtitle"]}
-      </p>
-      <div class="flex gap-3">
-        <a href={getLocalePath("/blog/", locale)} class={buttonVariants()}>
-          {t["home.cta.blog"]}
-        </a>
-        <a
-          href={getLocalePath("/about/", locale)}
-          class={buttonVariants({ variant: "outline" })}
-        >
-          {t["home.cta.about"]}
-        </a>
-      </div>
-    </section>
-
-    <section class="space-y-6">
-      <h2 class="text-2xl font-bold tracking-tight">{t["home.latestPosts"]}</h2>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {recent.map((post, i) => (
-          <PostCard post={post} priority={i === 0} />
-        ))}
-      </div>
-      <a
-        href={getLocalePath("/blog/", locale)}
-        class="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-      >
-        {t["home.viewAll"]}
-        <ArrowRight className="size-4" />
-      </a>
-    </section>
+  <div class="space-y-6">
+    <h1 class="text-2xl font-bold tracking-tight">{t["home.latestPosts"]}</h1>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {recent.map((post, i) => (
+        <PostCard post={post} priority={i === 0} showDescription={false} />
+      ))}
+    </div>
+    <a
+      href={getLocalePath("/blog/", locale)}
+      class="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+    >
+      {t["home.viewAll"]}
+      <ArrowRight className="size-4" />
+    </a>
   </div>
 </BaseLayout>
