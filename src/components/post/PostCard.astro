@@ -43,9 +43,9 @@ const responsiveImage = post.ogImage?.startsWith("https://")
   data-source={post.source}
   target={isExternal ? "_blank" : undefined}
   rel={isExternal ? "noopener noreferrer" : undefined}
-  class="block h-full rounded-xl"
+  class="block h-full rounded-md"
 >
-  <div class="bg-card text-card-foreground flex h-full flex-col gap-6 rounded-xl border py-6 shadow-sm overflow-hidden transition-colors hover:bg-accent/50">
+  <div class="bg-card text-card-foreground flex h-full flex-col gap-6 rounded-md border py-6 shadow-sm overflow-hidden transition-colors hover:bg-accent/50">
     {post.ogImage && (
       <div class="relative aspect-40/21 px-0 -mt-6 overflow-hidden border-b border-border/70">
         <Image
