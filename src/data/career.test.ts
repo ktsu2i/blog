@@ -18,4 +18,13 @@ describe("getCareer", () => {
     expect(en.tags).toEqual(ja.tags);
     expect(en.period).not.toBe(ja.period);
   });
+
+  it("appends the elapsed time to the ongoing entry", () => {
+    const now = new Date("2026-12-26");
+
+    expect(getCareer("ja", now)[0].period).toBe("2025年4月 - 現在 (1年9ヶ月)");
+    expect(getCareer("en", now)[0].period).toBe(
+      "Apr 2025 - Present (1 year 9 months)",
+    );
+  });
 });

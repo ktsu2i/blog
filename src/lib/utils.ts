@@ -33,3 +33,26 @@ export function toDateAttr(date: string): string {
     new Date(date),
   );
 }
+
+/** Time from a YYYY-MM month to now in JST, counting both end months, e.g. "1年9ヶ月" / "1 year 9 months" */
+export function formatMonthsSince(
+  since: string,
+  now: Date,
+  locale: Locale,
+): string {
+  const [startYear, startMonth] = since.split("-").map(Number);
+  const [year, month] = toDateAttr(now.toISOString()).split("-").map(Number);
+  const total = (year - startYear) * 12 + month - startMonth + 1;
+  const years = Math.floor(total / 12);
+  const months = total % 12;
+
+  if (locale === "ja") {
+    return `${years ? `${years}年` : ""}${months ? `${months}ヶ月` : ""}`;
+  }
+  return [
+    years && `${years} ${years === 1 ? "year" : "years"}`,
+    months && `${months} ${months === 1 ? "month" : "months"}`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}

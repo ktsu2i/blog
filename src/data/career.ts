@@ -1,5 +1,6 @@
 import type { CareerEntry } from "../lib/types";
 import type { Locale, Localized } from "../i18n/config";
+import { formatMonthsSince } from "../lib/utils";
 
 type WorkEntry = Extract<CareerEntry, { type: "work" | "internship" }>;
 type EducationEntry = Extract<CareerEntry, { type: "education" }>;
@@ -13,7 +14,7 @@ const career: (
     role: "Software Engineer",
     type: "work",
     tags: ["Go", "TypeScript"],
-    current: true,
+    currentSince: "2025-04",
     localized: {
       ja: {
         company: "弁護士ドットコム株式会社",
@@ -121,10 +122,12 @@ const career: (
   },
 ];
 
-export function getCareer(locale: Locale): CareerEntry[] {
-  // Destructuring the union loses the type/field correlation
-  return career.map(
-    ({ localized, ...entry }) =>
-      ({ ...entry, ...localized[locale] }) as CareerEntry,
-  );
+export function getCareer(locale: Locale, now = new Date()): CareerEntry[] {
+  return career.map(({ localized, ...entry }) => {
+    // Destructuring the union loses the type/field correlation
+    const merged = { ...entry, ...localized[locale] } as CareerEntry;
+    if (!merged.currentSince) return merged;
+    const duration = formatMonthsSince(merged.currentSince, now, locale);
+    return { ...merged, period: `${merged.period} (${duration})` };
+  });
 }

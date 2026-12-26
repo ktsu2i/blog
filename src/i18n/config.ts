@@ -41,7 +41,6 @@ export interface Translations {
   "about.description": string;
   "about.bio": string;
   "about.career": string;
-  "about.current": string;
   "about.type.work": string;
   "about.type.internship": string;
   "about.type.education": string;
