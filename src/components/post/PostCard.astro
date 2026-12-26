@@ -15,10 +15,9 @@ interface Props {
   post: Post;
   // Above-the-fold card whose image is likely the LCP element
   priority?: boolean;
-  showDescription?: boolean;
 }
 
-const { post, priority = false, showDescription = true } = Astro.props;
+const { post, priority = false } = Astro.props;
 const locale = getCurrentLocale(Astro);
 const t = useTranslations(locale);
 const href =
@@ -87,12 +86,10 @@ const responsiveImage = post.ogImage?.startsWith("https://")
         </span>
       </div>
     </div>
-    {showDescription && (
-      <div class="mt-auto px-6">
-        <div class="text-muted-foreground text-sm line-clamp-2">
-          {post.description}
-        </div>
+    <div class="mt-auto px-6">
+      <div class="text-muted-foreground text-sm line-clamp-2">
+        {post.description}
       </div>
-    )}
+    </div>
   </div>
 </a>
