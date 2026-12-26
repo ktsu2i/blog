@@ -160,7 +160,7 @@ const typeConfig = {
                   <div
                     class:list={[
                       "flex size-10 items-center justify-center rounded-full border-2",
-                      entry.current
+                      entry.currentSince
                         ? "border-foreground bg-foreground text-background shadow-[0_0_0_4px] shadow-foreground/10"
                         : "border-border bg-background text-muted-foreground",
                     ]}
@@ -179,20 +179,17 @@ const typeConfig = {
                 <div
                   class:list={[
                     "min-w-0 flex-1 rounded-xl border bg-card p-5",
-                    entry.current && "border-foreground/15 shadow-sm",
+                    entry.currentSince && "border-foreground/15 shadow-sm",
                   ]}
                 >
                   <!-- Top row: period + type badge -->
                   <div class="flex flex-wrap items-center gap-2 mb-2">
-                    <span class="text-sm font-medium text-muted-foreground">
+                    <span
+                      class="text-sm font-medium text-muted-foreground"
+                      data-current-period={entry.currentSince}
+                    >
                       {entry.period}
                     </span>
-                    {entry.current && (
-                      <span class="inline-flex items-center gap-1 rounded-full bg-foreground/10 px-2 py-0.5 text-xs font-medium text-foreground">
-                        <span class="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                        {t["about.current"]}
-                      </span>
-                    )}
                     <span
                       class:list={[
                         "inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium",

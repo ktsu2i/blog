@@ -23,6 +23,12 @@ for (const [name, path] of [
 ] as const) {
   test(name, async ({ page }) => {
     await page.goto(path);
+    // The elapsed time changes every month
+    await page.locator("[data-current-period]").evaluateAll((elements) => {
+      for (const element of elements) {
+        element.textContent = "2025年4月 - 現在 (1年9ヶ月)";
+      }
+    });
     await expect(page).toHaveScreenshot(`${name}.png`, { fullPage: true });
   });
 }

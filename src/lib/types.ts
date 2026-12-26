@@ -38,7 +38,7 @@ export type CareerEntry = {
   period: string;
   description: string;
   tags?: string[];
-  current?: boolean;
+  currentSince?: string; // YYYY-MM, ongoing entries only
 } & (
   | { type: "work" | "internship"; company: string; role: string }
   | { type: "education"; university: string; major: string }

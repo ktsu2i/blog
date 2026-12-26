@@ -30,7 +30,6 @@ export const ja: Translations = {
   "about.description": "自己紹介",
   "about.bio": "ソフトウェアエンジニア / Go / 🍣",
   "about.career": "Career",
-  "about.current": "現在",
   "about.type.work": "正社員",
   "about.type.internship": "インターン",
   "about.type.education": "学歴",

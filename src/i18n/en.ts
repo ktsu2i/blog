@@ -30,7 +30,6 @@ export const en: Translations = {
   "about.description": "About me",
   "about.bio": "Software Engineer / Gopher / 🍣",
   "about.career": "Career",
-  "about.current": "Current",
   "about.type.work": "Full-time",
   "about.type.internship": "Internship",
   "about.type.education": "Education",
