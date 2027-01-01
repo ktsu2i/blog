@@ -1,5 +1,4 @@
 {
-  // Separate file because oxlint rejects tsconfig.json when it has contentMappers
   "extends": "./tsconfig.json",
   "contentMappers": [
     { "package": "@astrojs/ts-content-mapper", "extensions": [".astro"] }
