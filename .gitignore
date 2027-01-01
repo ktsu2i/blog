@@ -1,12 +1,9 @@
-# dependencies
+# left over from the Node version on other branches
+*.tsbuildinfo
+/test-results/
+/playwright-report/
+/.lighthouseci/
 /node_modules
-/.pnp
-.pnp.*
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
 
 # site build: compiled generator, downloads and dev output
 dist/
@@ -19,12 +16,6 @@ dist/
 .DS_Store
 *.pem
 
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
-
 # env files (can opt-in for committing if needed)
 .env*
 !.env.example
@@ -35,17 +26,7 @@ src/data/generated/
 # vercel
 .vercel
 
-# typescript
-*.tsbuildinfo
-
-# playwright
-/test-results/
-/playwright-report/
-
 # claude code
 .claude/worktrees/
 .claude/settings.local.json
 CLAUDE.local.md
-
-# lighthouse ci
-/.lighthouseci/

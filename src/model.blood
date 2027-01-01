@@ -10,7 +10,7 @@ pub enum Source {
     External
 }
 
-/// Doubles as the badge text and the data-source value the filter script reads.
+/// Doubles as the badge text and the data-source value that filter_css matches.
 pub fn Source.label(s: Source) -> str {
     match s {
         .Blog => "Blog",

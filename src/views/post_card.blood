@@ -2,7 +2,7 @@
 namespace blog
 
 priv const CARD_IMAGE_SIZES: str = "(min-width: 896px) 416px, (min-width: 768px) calc(50vw - 32px), calc(100vw - 48px)"
-priv const PRESSED: str = "aria-pressed:border-0 aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:shadow-none aria-pressed:hover:bg-primary/90 aria-pressed:hover:text-primary-foreground dark:aria-pressed:bg-primary dark:aria-pressed:hover:bg-primary/90"
+priv const FILTER_STATES: str = "has-focus-visible:border-ring has-focus-visible:ring-ring/50 has-focus-visible:ring-[3px] has-checked:border-0 has-checked:bg-primary has-checked:text-primary-foreground has-checked:shadow-none has-checked:hover:bg-primary/90 has-checked:hover:text-primary-foreground dark:has-checked:bg-primary dark:has-checked:hover:bg-primary/90"
 
 priv fn external_attrs() -> html.Attrs {
     html.Attrs.new().set("target", "_blank").set("rel", "noopener noreferrer")
@@ -70,8 +70,8 @@ priv fn card_image(s: Site, url: str, alt: str, priority: bool) -> html.Html fai
     """?
 }
 
-/// Filters the list with id `list_id`, whose children carry data-source.
-priv fn post_filter(l: Locale, list_id: str) -> html.Html fails { html.Error } {
+/// Filters every card on the page; `filter_css` holds the rules the checked button turns on.
+priv fn post_filter(l: Locale) -> html.Html fails { html.Error } {
     let t = l.strings()
     let sources = [
         ("all", t.blog_filter_all.clone()),
@@ -79,13 +79,14 @@ priv fn post_filter(l: Locale, list_id: str) -> html.Html fails { html.Error } {
         ("Zenn", Source.Zenn.label()),
         ("External", Source.External.label()),
     ]
-    let buttons = html.each(sources) { source =>
+    let options = html.each(sources) { source =>
+        let checked = if source.0 == "all" { html.Attrs.new().set("checked", "") } else { html.Attrs.new() }
         html.strict"""
-        <button type="button" class="${small_outline_button()} $PRESSED" aria-pressed="${source.0 == "all"}" aria-controls="$list_id" data-source="${source.0}">${source.1}</button>
+        <label class="relative ${small_outline_button()} $FILTER_STATES"><input type="radio" name="source" id="filter-${source.0}" class="sr-only" autocomplete="off" $checked>${source.1}</label>
         """?
     }?
     html.strict"""
-    <div role="group" aria-label="${t.blog_filter_label}" class="flex flex-wrap items-center gap-2" data-post-filter>$buttons</div>
+    <div role="radiogroup" aria-label="${t.blog_filter_label}" class="flex flex-wrap items-center gap-2">$options</div>
     """?
 }
 

@@ -6,12 +6,11 @@ min_version = "2026.12.3"
 [tools]
 "aqua:jdx/hk" = "2.15.0"
 "aqua:koalaman/shellcheck" = "0.11.0"
+"aqua:oxc-project/oxc/oxfmt" = "0.83.0"
 "github:anomalyco/blood" = "0.0.30"
 "github:jdx/arbitre" = "3.0.0"
 
 [settings]
-# Node stays in .node-version for other tools; pnpm follows packageManager.
-idiomatic_version_file_enable_tools = ["node"]
 lockfile = true
 locked = true
 
@@ -45,6 +44,23 @@ run = ".cache/blog fetch-bengo4"
 [tasks.test]
 description = "Run the Blood tests"
 run = "blood test"
+
+[tasks.e2e]
+description = "Run the browser tests (needs Docker)"
+depends = ["compile"]
+run = ".cache/blog e2e"
+
+[tasks."e2e:update"]
+description = "Replace the baseline screenshots"
+depends = ["compile"]
+run = ".cache/blog e2e update"
+
+[tasks.format]
+description = "Format everything but Blood code"
+run = "oxfmt"
+
+[tasks."format:check"]
+run = "oxfmt --check"
 
 [tasks.lint]
 description = "Type-check and lint the Blood code"

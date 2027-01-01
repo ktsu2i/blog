@@ -6,15 +6,14 @@ priv const BUTTON_PRIMARY: str = "bg-primary text-primary-foreground hover:bg-pr
 priv const BUTTON_OUTLINE: str = "border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50"
 priv const BUTTON_GHOST: str = "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50"
 priv const SIZE_DEFAULT: str = "h-9 px-4 py-2 has-[>svg]:px-3"
-priv const SIZE_SMALL: str = "h-8 gap-1.5 px-3 has-[>svg]:px-2.5"
+priv const SIZE_SMALL: str = "h-8 px-3 has-[>svg]:px-2.5"
 priv const SIZE_ICON: str = "size-9"
 
 priv const BADGE: str = "inline-flex items-center justify-center rounded-full border border-transparent px-2 py-0.5 text-xs font-medium w-fit whitespace-nowrap shrink-0 gap-1 overflow-hidden"
 
 priv fn primary_button() -> str { "$BUTTON $BUTTON_PRIMARY $SIZE_DEFAULT" }
 priv fn outline_button() -> str { "$BUTTON $BUTTON_OUTLINE $SIZE_DEFAULT" }
-// The stylesheet orders utilities, so gap-2 has to go for gap-1.5 to win.
-priv fn small_outline_button() -> str { "${BUTTON.replace(" gap-2", "")} $BUTTON_OUTLINE $SIZE_SMALL" }
+priv fn small_outline_button() -> str { "$BUTTON $BUTTON_OUTLINE $SIZE_SMALL" }
 priv fn icon_button() -> str { "$BUTTON $BUTTON_GHOST $SIZE_ICON" }
 
 priv fn source_badge(s: Source) -> html.Html fails { html.Error } {

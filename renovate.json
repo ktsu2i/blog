@@ -4,21 +4,12 @@
   "timezone": "Asia/Tokyo",
   "packageRules": [
     {
-      "description": "Node majors are bumped by hand; @types/node follows .node-version",
-      "matchDepNames": ["node", "@types/node"],
-      "matchUpdateTypes": ["major"],
-      "enabled": false
+      "description": "A new browser renders differently, so run `mise run e2e:update` in the same PR",
+      "matchPackageNames": ["mcr.microsoft.com/playwright"],
+      "groupName": "browser"
     },
     {
-      "description": "The VRT browser image digest in playwright.config.ts must be bumped in the same PR",
-      "matchPackageNames": ["@playwright/test"],
-      "groupName": "playwright",
-      "prBodyNotes": [
-        "Update `browserImageDigest` in `playwright.config.ts` to the multi-arch index digest of `mcr.microsoft.com/playwright:v{{{newVersion}}}-noble` (`docker manifest inspect`) and rerun VRT."
-      ]
-    },
-    {
-      "description": "SHA bumps need `gh actions-lock --no-narrow` before CI passes, so keep them out of the npm group",
+      "description": "SHA bumps need `gh actions-lock --no-narrow` before CI passes, so keep them in their own group",
       "matchManagers": ["github-actions"],
       "groupName": "github actions"
     },
@@ -26,6 +17,17 @@
       "description": "The toolchain pin in package.blood must match mise.toml, and package.lock must be refreshed",
       "matchPackageNames": ["anomalyco/blood"],
       "groupName": "blood"
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The browser image in the Blood tests",
+      "managerFilePatterns": ["/^src/e2e/.+\\.blood$/"],
+      "matchStrings": [
+        "\"(?<depName>mcr\\.microsoft\\.com/playwright):(?<currentValue>[^@\"]+)@(?<currentDigest>sha256:[a-f0-9]+)\""
+      ],
+      "datasourceTemplate": "docker"
     }
   ]
 }

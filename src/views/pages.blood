@@ -46,8 +46,8 @@ pub fn blog_page(s: Site, l: Locale, posts: [Post]) -> str fails { html.Error, s
     let body = html.strict"""
     <div class="space-y-6">
       ${page_heading(t.blog_title, t.blog_description)?}
-      ${post_filter(l, "post-list")?}
-      <div id="post-list" class="grid gap-4 md:grid-cols-2">$cards</div>
+      ${post_filter(l)?}
+      <div class="grid gap-4 md:grid-cols-2">$cards</div>
     </div>
     """?
     let page = Page {
@@ -70,7 +70,7 @@ pub fn post_page(s: Site, l: Locale, posts: [Post], at: u64, content: html.Html)
           ${time_tag(p.date, l, "text-sm text-muted-foreground")?}${source_badge(.Blog)?}
         </div>
       </header>
-      <div class="prose dark:prose-invert max-w-none">$content</div>
+      <div class="prose max-w-none">$content</div>
     </article>
     ${post_nav(l, posts, at)?}
     """?
@@ -85,6 +85,7 @@ pub fn post_page(s: Site, l: Locale, posts: [Post], at: u64, content: html.Html)
     render_page(s, page, body)?
 }
 
+// The slides are a <details> whose lazy iframe loads only once it is opened.
 // Title, event, description, slides and link share the grid's rows, so a row
 // only grows to its tallest card.
 priv fn talk_card(s: Site, l: Locale, talk: Talk) -> html.Html fails { html.Error, std.Malformed } {
@@ -100,10 +101,13 @@ priv fn talk_card(s: Site, l: Locale, talk: Talk) -> html.Html fails { html.Erro
       </div>
       <p class="mt-6 px-6 text-sm text-muted-foreground line-clamp-3">${talk.description}</p>
       <div class="mt-4 px-6">
-        <div class="aspect-video w-full overflow-hidden rounded-lg border">
-          <button type="button" class="block h-full w-full cursor-pointer transition-[filter] hover:brightness-90 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring" data-speakerdeck-facade data-embed-url="${talk.embed_url}" data-title="${talk.title}" aria-label="${t.talks_play_slides}: ${talk.title}">
-            <img src="$thumbnail" alt="" loading="lazy" decoding="async" width="640" height="360" class="h-full w-full object-cover">
-          </button>
+        <div class="relative aspect-video w-full overflow-hidden rounded-lg border">
+          <details class="slides h-full">
+            <summary class="h-full" aria-label="${t.talks_play_slides}: ${talk.title}">
+              <img src="$thumbnail" alt="" loading="lazy" decoding="async" width="640" height="360" class="h-full w-full object-cover">
+            </summary>
+            <iframe src="${talk.embed_url}" title="${talk.title}" loading="lazy" allowfullscreen></iframe>
+          </details>
         </div>
       </div>
       <div class="mt-6 flex items-center px-6">
@@ -194,8 +198,6 @@ priv fn career_item(l: Locale, e: CareerEntry) -> html.Html fails { html.Error }
         .Education => (t.about_type_education, "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/20", Icon.GraduationCap),
     }
     let is_current = e.current_since is .Some(_)
-    // VRT freezes this text, since it changes every month.
-    let period = html.Attrs.new().set_if_some("data-current-period", e.current_since)
     let node = if is_current {
         "border-foreground bg-foreground text-background shadow-[0_0_0_4px] shadow-foreground/10"
     } else {
@@ -219,7 +221,7 @@ priv fn career_item(l: Locale, e: CareerEntry) -> html.Html fails { html.Error }
       </div>
       <div class="min-w-0 flex-1 rounded-xl border bg-card p-5 $card">
         <div class="flex flex-wrap items-center gap-2 mb-2">
-          <span class="text-sm font-medium text-muted-foreground" $period>${e.period}</span>
+          <span class="text-sm font-medium text-muted-foreground">${e.period}</span>
           <span class="inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium $color">$label</span>
         </div>
         <h3 class="text-lg font-semibold tracking-tight">${e.heading}</h3>

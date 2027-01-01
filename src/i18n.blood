@@ -52,7 +52,8 @@ pub struct Strings {
     pub nav_about: str
     pub nav_menu: str
     pub nav_close: str
-    pub nav_dark_mode: str
+    pub nav_use_dark: str
+    pub nav_use_light: str
 
     pub language_code: str
     pub language_name: str
@@ -108,7 +109,8 @@ pub fn Locale.strings(l: Locale) -> Strings {
             nav_about: "About",
             nav_menu: "メニュー",
             nav_close: "閉じる",
-            nav_dark_mode: "ダークモード",
+            nav_use_dark: "ダークモードに切り替える",
+            nav_use_light: "ライトモードに切り替える",
             language_code: "JA",
             language_name: "日本語",
             home_subtitle: "ソフトウェアエンジニアです。\nGo や TypeScript、AI 活用など、技術のことや登壇のことを書いています。",
@@ -152,7 +154,8 @@ pub fn Locale.strings(l: Locale) -> Strings {
             nav_about: "About",
             nav_menu: "Menu",
             nav_close: "Close",
-            nav_dark_mode: "Dark mode",
+            nav_use_dark: "Switch to dark mode",
+            nav_use_light: "Switch to light mode",
             language_code: "EN",
             language_name: "English",
             home_subtitle: "Software engineer.\nWriting about Go, TypeScript, working with AI, and the talks I give.",

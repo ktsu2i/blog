@@ -2,42 +2,38 @@
 
 ktsu2i.dev — Kaito Tsutsui's personal blog and portfolio (https://ktsu2i.dev). It merges posts from three sources (local Markdown, Zenn, Bengo4) into one feed.
 
-Stack: a static site generator written in [Blood](https://github.com/anomalyco/blood), plain CSS and browser JS, mise + hk for tools and git hooks, served by nginx on the homelab Kubernetes cluster (see [Container image](#container-image)). Node and pnpm are only used for the browser tests and for linting and formatting non-Blood files.
+Stack: everything is written in [Blood](https://github.com/anomalyco/blood): the site generator, the stylesheet, the dev server and the browser tests. There is no Node. mise + hk manage tools and git hooks, and nginx serves the site on the homelab Kubernetes cluster (see [Container image](#container-image)).
 
 ## Commands
 
 ```bash
-mise install           # Once per clone: install Blood, Node and the CLI tools in mise.toml, and the hk pre-commit hook
-pnpm install           # Once per clone: install the browser test and formatting tools
+mise install           # Once per clone: install Blood and the CLI tools in mise.toml, and the hk pre-commit hook
 mise run dev           # Build with drafts into .cache/dev and serve on port 3000; no live reload, rerun after a change
 mise run build         # Build the site into dist/
 mise run serve         # Serve dist/ on port 4321
 mise run fetch:bengo4  # Fetch Bengo4 posts (the build does not do this)
-mise run test          # Blood tests
+mise run test          # Unit tests
 mise run lint          # blood check (types) and blood lint
-pnpm lint              # Oxlint (type-aware) for the browser JS and the Playwright specs
-pnpm format            # Oxfmt; does not cover .blood files
-pnpm format:check
-pnpm test:vrt          # Playwright VRT; needs Docker (browser runs in the official image)
-pnpm test:vrt:update   # Update baselines in tests/vrt/__screenshots__/
-pnpm test:a11y         # Playwright + axe-core, WCAG 2.2 AA, same Docker browser and 4 projects as VRT
-pnpm test:lighthouse   # Lighthouse CI against a fresh build (config and budgets: lighthouserc.json)
+mise run e2e           # Browser tests: screenshots, WCAG 2.2 AA, controls, metadata and page weight; needs Docker
+mise run e2e:update    # Replace the baselines in tests/screenshots/
+mise run format        # Oxfmt for Markdown, YAML, JSON and TOML; does not cover .blood files
+mise run format:check
 hk check --all         # Run the pre-commit checks on the whole repo (`hk fix --all` applies fixes)
 arbitre                # Lint workflows: correctness, security and policy
 gh actions-lock --no-narrow  # Regenerate .github/workflows/actions.lock after changing an action SHA
 ```
 
-Before finishing a change, run `mise run lint`, `mise run test`, `pnpm lint` and `pnpm format:check`; CI runs all of them. Run the Playwright suites too when UI changes.
+Before finishing a change, run `mise run lint`, `mise run test` and `mise run format:check`; CI runs all of them. Run `mise run e2e` too when UI changes.
 
 ## Conventions
 
 - Code comments are in English and terse: one or two lines stating only the non-obvious constraint.
 - Commits and PR titles/bodies are in English and follow Conventional Commits. Use the `commit` and `create-pr` skills.
-- Blood tests sit next to the implementation as `*_tests.blood`. VRT is in `tests/vrt/` and a11y tests in `tests/a11y/`.
+- Unit tests sit next to the implementation as `*_tests.blood`. The browser tests are in `src/e2e/` and their baselines in `tests/screenshots/`.
 - Use the `.yaml` extension, never `.yml` (enforced by the `forbid_yml` hk step).
-- Dependencies are pinned to exact versions (`savePrefix: ""`). pnpm 11 ignores `.npmrc`, so pnpm settings go in `pnpm-workspace.yaml`.
-- Tools are managed by mise. Node is pinned in `.node-version` and pnpm by `packageManager`; Blood, hk, arbitre and shellcheck are pinned in `mise.toml` with checksums in `mise.lock`. After changing a version, run `mise lock --platform linux-x64,linux-arm64,macos-arm64,macos-x64`. Blood has no macOS x64 build, so delete the `macos-x64` entry that this writes for it. CI installs the workflow linters with `jdx/mise-action`. mise 2026.12.3 or later is required.
-- Git hooks are managed by hk (`hk.pkl`) and installed by `mise install`. Pre-commit runs oxfmt, oxlint and arbitre on staged files and stages the fixes, and checks and lints the Blood package when a `.blood` file is staged. It does not run tests.
+- Blood packages are pinned by `package.lock`. `web.runtime` comes from blood-web, which is experimental; only its small "tap" script is used.
+- Tools are managed by mise. Blood, oxfmt, hk, arbitre and shellcheck are pinned in `mise.toml` with checksums in `mise.lock`. After changing a version, run `mise lock --platform linux-x64,linux-arm64,macos-arm64,macos-x64`. Blood has no macOS x64 build, so delete the `macos-x64` entry that this writes for it. CI installs the workflow linters with `jdx/mise-action`. mise 2026.12.3 or later is required.
+- Git hooks are managed by hk (`hk.pkl`) and installed by `mise install`. Pre-commit runs oxfmt and arbitre on staged files and stages the fixes, and checks and lints the Blood package when a `.blood` file is staged. It does not run tests.
 
 ### GitHub Actions
 
@@ -50,9 +46,9 @@ Before finishing a change, run `mise run lint`, `mise run test`, `pnpm lint` and
 - **Generator**: `src/main.blood` is the CLI and `src/build.blood` writes `dist/`. `mise run compile` builds it to `.cache/blog`. Dependencies are in `package.blood` and `package.lock`.
 - **Unified `Post` type** (`src/model.blood`): every source maps to `Post`, and `merge_feed()` in `src/content.blood` merges them newest first.
 - **Views** live in `src/views/`. Each page is a function that takes a locale and returns HTML.
-- **CSS** is `src/assets/site.css`. It started as the compiled Tailwind output and is now edited by hand: a utility class that is not in the file does nothing until you add it.
-- **Browser JS** is `src/assets/site.js` (theme toggle, post filter, mobile nav, talk slides), plus a small inline script that sets the theme before first paint.
-- **MobileNav** is a native `<dialog>` opened with `showModal()`. The browser handles Esc and focus; background scroll is locked by `html:has(dialog:modal)` in the CSS.
+- **CSS** is generated by `src/styles/`: `theme.blood` has the tokens and fonts, `base.blood` the element, article and component rules, and `utilities.blood` the Tailwind-style utility classes. Only classes used in the built pages are emitted, and a class without a rule fails the build.
+- **Theme**: colors use `light-dark()` and follow the system until the visitor picks a theme. blood-web's tap script stores the choice as `data-theme` and restores it before first paint. It is the only JavaScript on the site.
+- **Other interactions use HTML and CSS only**: the mobile menu is a `<dialog>` opened with `command="show-modal"`, the post filter is a radio group with `:has()` rules, and talk slides are a `<details>` with a lazy iframe.
 - **Markdown** (`src/markdown.blood`): GFM, heading ids and syntax highlighting. CSS and Go have no highlighter yet and render as plain code.
   - ` ```mermaid ` blocks become inline SVG at build time. Flowchart, state, sequence and class diagrams work; anything else fails the build of a published post, and shows its source in a draft.
   - A URL alone in a paragraph becomes a link card, and an X post URL an oEmbed embed that falls back to a card (`src/web.blood`). Downloads are cached in `.cache/http`; delete it to refresh them.
@@ -96,5 +92,5 @@ Add entries to `src/data/zenn.blood` by hand with `source: .Zenn`.
 - **Trailing slashes**: `trailingSlash: "always"`. Every internal link must end with `/`, e.g. `l.path("/blog/")`. A missing slash causes a 301 redirect from nginx in production and a 308 in dev and serve.
 - **Dates** are formatted in JST via `format_date` / `date_attr` in `src/dates.blood`; do not format dates with the host time zone.
 - **Remote images**: the build downloads post and talk thumbnails from any host, resizes them and serves them from this site. Local `/og/*.png` images are used as they are.
-- **VRT** masks the home page post list, since it changes whenever a post is added.
-- **Lighthouse CI** requires 100 for accessibility and SEO, 95 for best practices, and fails on `resource-summary:*` budgets. Performance and Core Web Vitals only warn because they are noisy. Talk slides use a facade (thumbnail first, iframe on click) so the talks page fits the shared budget. Reports are saved as the `lighthouse-report` CI artifact.
+- **Screenshots** are taken of a site built as of a fixed date, so elapsed months and the copyright year never change. The post list on the home page is masked, since it changes whenever a post is added. The browser image is pinned by digest in `src/e2e/cdp.blood`; run `mise run e2e:update` after changing it.
+- **Page weight** budgets are in `src/e2e/runner.blood`, next to the checks for layout shift, console errors and search metadata. There is no Lighthouse score.

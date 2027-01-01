@@ -128,25 +128,25 @@ pub fn host_of(url: str) -> str {
 pub fn link_card(url: str, info: PageInfo, icon_src: Option<str>, image_src: Option<str>) -> html.Html fails { html.Error } {
     let icon = match icon_src {
         .Some(src) => html.strict"""
-        <img src="$src" class="remark-link-card-plus__favicon" width="14" height="14" alt="">
+        <img src="$src" width="14" height="14" alt="">
         """?,
         .None => html.Html.empty(),
     }
     let image = match image_src {
         .Some(src) => html.strict"""
-        <div class="remark-link-card-plus__thumbnail"><img src="$src" class="remark-link-card-plus__image" alt=""></div>
+        <div class="link-card-thumbnail"><img src="$src" alt=""></div>
         """?,
         .None => html.Html.empty(),
     }
     html.strict"""
-    <div class="remark-link-card-plus__container">
-      <a href="$url" target="_blank" rel="noopener noreferrer" class="remark-link-card-plus__card">
-        <div class="remark-link-card-plus__main">
-          <div class="remark-link-card-plus__content">
-            <div class="remark-link-card-plus__title">${info.title}</div>
-            <div class="remark-link-card-plus__description">${info.description}</div>
+    <div>
+      <a href="$url" target="_blank" rel="noopener noreferrer" class="link-card">
+        <div class="link-card-main">
+          <div class="link-card-content">
+            <div class="link-card-title">${info.title}</div>
+            <div class="link-card-description">${info.description}</div>
           </div>
-          <div class="remark-link-card-plus__meta">$icon<span class="remark-link-card-plus__url">${host_of(url)}</span></div>
+          <div class="link-card-meta">$icon<span class="link-card-url">${host_of(url)}</span></div>
         </div>
         $image
       </a>
@@ -181,14 +181,15 @@ pub fn fetch_x_embed(url: str) -> html.Html
     needs { http.Client, std.sys.Fs } fails { FetchError, std.sys.IoError }
 {
     let endpoint = "https://publish.x.com/oembed"
-    // widgets.js is loaded once by the page, not per embed.
     let request = "$endpoint?omit_script=true&dnt=true&"
     std.url.push_query(mut request, "url", url)
     let body = fetch_cached(request)?
     let reply = std.json.decode_bytes<Oembed>(body.view_of()) catch {
         std.json.Bad { .. } => fail FetchError { url: url.clone(), message: "unexpected oEmbed reply" }
     }
-    html.Html.raw_trusted("<div class=\"x-embed\">${std.text.trim(reply.html)}</div>")
+    // Repeated tags are harmless: the script runs once per page.
+    let script = "<script async src=\"https://platform.twitter.com/widgets.js\"></script>"
+    html.Html.raw_trusted("<div class=\"x-embed\">${std.text.trim(reply.html)}</div>$script")
 }
 
 // --- Bengo4

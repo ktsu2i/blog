@@ -4,7 +4,6 @@ namespace blog
 /// Everything about the build that pages need besides their own content.
 pub struct Site {
     pub css_url: str
-    pub js_url: str
     /// Preloaded, in weight order.
     pub font_urls: Vec<str>
     pub avatar: str
@@ -118,6 +117,15 @@ priv fn posting_schema(p: Page, title: str, description: str, published: str) ->
     }
 }
 
+/// Makes a click store `value` as the theme. The attribute names belong to blood-web.
+priv fn theme_tap(value: str) -> html.Attrs {
+    html.Attrs.new()
+        .set("data-bw-tap", "doc-attr")
+        .set("data-bw-name", "data-theme")
+        .set("data-bw-value", value)
+        .set("data-bw-remember", "1")
+}
+
 priv fn head(s: Site, p: Page) -> html.Html fails { html.Error } {
     let t = p.locale.strings()
     let title = match p.title {
@@ -172,7 +180,14 @@ priv fn head(s: Site, p: Page) -> html.Html fails { html.Error } {
     }
     let person = html.json(person_schema(s.avatar))
     let feed = "$SITE_URL${p.locale.path("/feed.xml")}"
-    // The inline script runs before first paint so the theme never flashes.
+    // The tap runtime restores a stored theme from these tags before first paint,
+    // and handles clicks on the toggles later.
+    let stored_theme = html.each(["light", "dark"]) { value =>
+        html.strict"""
+        <meta ${theme_tap(value)}>
+        """?
+    }?
+    let tap = html.Html.raw_trusted("<script>${web.runtime.TAP_JS}</script>")
     html.strict"""
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -194,14 +209,7 @@ priv fn head(s: Site, p: Page) -> html.Html fails { html.Error } {
     $published$image$robots
     <link rel="alternate" type="application/rss+xml" href="$feed" title="${t.common_site_name}">
     <script type="application/ld+json">$person</script>$posting
-    <script>
-      {
-        const stored = localStorage.getItem("theme");
-        const dark = stored ? stored === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-        document.documentElement.classList.toggle("dark", dark);
-      }
-    </script>
-    <script type="module" src="${s.js_url}"></script>
+    $stored_theme$tap
     """?
 }
 
@@ -222,17 +230,17 @@ priv fn nav_items(p: Page, size: str) -> html.Html fails { html.Error } {
     }?
 }
 
-// closedby and showModal() cover Esc, focus and backdrop clicks; site.js only opens it.
+// The browser handles opening, Esc, focus and backdrop clicks.
 priv fn mobile_nav(p: Page) -> html.Html fails { html.Error } {
     let t = p.locale.strings()
     let home = p.locale.path("/")
     html.strict"""
-    <button type="button" class="${icon_button()}" aria-haspopup="dialog" aria-controls="mobile-nav">
+    <button type="button" class="${icon_button()}" commandfor="mobile-nav" command="show-modal">
       ${icon(.Menu, "size-5")}<span class="sr-only">${t.nav_menu}</span>
     </button>
-    <dialog id="mobile-nav" aria-labelledby="mobile-nav-title" closedby="any" data-mobile-nav class="inset-y-0 right-0 left-auto h-full max-h-none w-3/4 max-w-none translate-x-full flex-col gap-4 border-l bg-background text-foreground shadow-lg transition-all transition-discrete duration-300 ease-in-out backdrop:bg-black/0 backdrop:transition-all backdrop:transition-discrete backdrop:duration-300 open:flex open:translate-x-0 open:duration-500 open:backdrop:bg-black/50 sm:max-w-sm starting:open:translate-x-full starting:open:backdrop:bg-black/0">
+    <dialog id="mobile-nav" aria-labelledby="mobile-nav-title" closedby="any" class="inset-y-0 right-0 left-auto h-full max-h-none w-3/4 max-w-none translate-x-full flex-col gap-4 border-l bg-background text-foreground shadow-lg transition-all transition-discrete duration-300 ease-in-out backdrop:bg-black/0 backdrop:transition-all backdrop:transition-discrete backdrop:duration-300 open:flex open:translate-x-0 open:duration-500 open:backdrop:bg-black/50 sm:max-w-sm starting:open:translate-x-full starting:open:backdrop:bg-black/0">
       <form method="dialog" class="contents">
-        <button autofocus class="absolute top-4 right-4 cursor-pointer rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden">
+        <button autofocus class="absolute top-4 right-4 cursor-pointer rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden">
           ${icon(.X, "size-4")}<span class="sr-only">${t.nav_close}</span>
         </button>
       </form>
@@ -266,9 +274,8 @@ priv fn header(p: Page) -> html.Html fails { html.Error } {
         <div class="flex items-center gap-1 md:gap-6">
           <nav class="hidden items-center gap-6 md:flex">${nav_items(p, "text-sm")?}</nav>
           ${language_toggle(p)?}
-          <button type="button" class="${icon_button()}" aria-label="${t.nav_dark_mode}" aria-pressed="false" data-theme-toggle>
-            ${icon(.Sun, "hidden size-5 dark:block")}${icon(.Moon, "size-5 dark:hidden")}
-          </button>
+          <button type="button" class="${icon_button()} dark:hidden" ${theme_tap("dark")} aria-label="${t.nav_use_dark}">${icon(.Moon, "size-5")}</button>
+          <button type="button" class="${icon_button().replace("inline-flex", "hidden")} dark:inline-flex" ${theme_tap("light")} aria-label="${t.nav_use_light}">${icon(.Sun, "size-5")}</button>
           <div class="md:hidden">${mobile_nav(p)?}</div>
         </div>
       </div>

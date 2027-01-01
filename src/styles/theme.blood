@@ -1,0 +1,126 @@
+/// Design tokens: colors with their dark counterparts, type scale and fonts.
+namespace blog
+
+/// A color that differs between the light and dark themes.
+priv struct Token {
+    name: str
+    light: str
+    dark: str
+}
+
+priv fn token(name: str, light: str, dark: str) -> Token {
+    Token { name: name.clone(), light: light.clone(), dark: dark.clone() }
+}
+
+priv fn theme_tokens() -> Vec<Token> {
+    [
+        token("background", "oklch(100% 0 0)", "oklch(23% 0 0)"),
+        token("foreground", "oklch(14.5% 0 0)", "oklch(95% 0 0)"),
+        token("card", "oklch(100% 0 0)", "oklch(28% 0 0)"),
+        token("card-foreground", "oklch(14.5% 0 0)", "oklch(95% 0 0)"),
+        token("primary", "oklch(20.5% 0 0)", "oklch(90% 0 0)"),
+        token("primary-foreground", "oklch(98.5% 0 0)", "oklch(23% 0 0)"),
+        token("secondary", "oklch(97% 0 0)", "oklch(32% 0 0)"),
+        token("secondary-foreground", "oklch(20.5% 0 0)", "oklch(95% 0 0)"),
+        token("muted", "oklch(97% 0 0)", "oklch(32% 0 0)"),
+        token("muted-foreground", "oklch(55.6% 0 0)", "oklch(67% 0 0)"),
+        token("accent", "oklch(97% 0 0)", "oklch(32% 0 0)"),
+        token("accent-foreground", "oklch(20.5% 0 0)", "oklch(95% 0 0)"),
+        token("border", "oklch(92.2% 0 0)", "oklch(100% 0 0 / 0.12)"),
+        token("input", "oklch(92.2% 0 0)", "oklch(100% 0 0 / 0.15)"),
+        token("ring", "oklch(28% 0 0)", "oklch(77% 0 0)"),
+        token("zenn", "oklch(54.6% 0.245 262.881)", "oklch(70.7% 0.165 254.624)"),
+        token("external", "oklch(50.8% 0.118 165.612)", "oklch(84.5% 0.143 164.978)"),
+        token("notice", "oklch(70.5% 0.213 47.604)", "oklch(70.5% 0.213 47.604)"),
+        token("notice-foreground", "oklch(47% 0.157 37.304)", "oklch(83.7% 0.128 66.29)"),
+        token("prose-accent", "oklch(44% 0.2 252)", "oklch(64% 0.18 252)"),
+        token("prose-accent-light", "oklch(44% 0.2 252 / 0.1)", "oklch(64% 0.18 252 / 0.15)"),
+        token("prose-body", "oklch(37.3% 0.034 259.733)", "oklch(87.2% 0.01 258.338)"),
+        token("prose-strong", "oklch(21% 0.034 264.665)", "#fff"),
+        token("prose-rule", "oklch(92.8% 0.006 264.531)", "oklch(37.3% 0.034 259.733)"),
+        token("prose-head-rule", "oklch(87.2% 0.01 258.338)", "oklch(44.6% 0.03 256.802)"),
+        token("prose-caption", "oklch(55.1% 0.027 264.364)", "oklch(70.7% 0.022 261.325)"),
+    ]
+}
+
+/// Palette colors that are the same in both themes.
+priv const PALETTE: [(str, str); 12] = [
+    ("black", "#000"),
+    ("white", "#fff"),
+    ("transparent", "transparent"),
+    ("amber-300", "oklch(87.9% 0.169 91.605)"),
+    ("amber-500", "oklch(76.9% 0.188 70.08)"),
+    ("amber-800", "oklch(47.3% 0.137 46.201)"),
+    ("emerald-300", "oklch(84.5% 0.143 164.978)"),
+    ("emerald-500", "oklch(69.6% 0.17 162.48)"),
+    ("emerald-700", "oklch(50.8% 0.118 165.612)"),
+    ("blue-300", "oklch(80.9% 0.105 251.813)"),
+    ("blue-500", "oklch(62.3% 0.214 259.815)"),
+    ("blue-700", "oklch(48.8% 0.243 264.376)"),
+]
+
+/// Name, size in rem, and line height as a ratio.
+priv const TEXT_SIZES: [(str, str, str); 7] = [
+    ("xs", "0.75rem", "calc(1 / 0.75)"),
+    ("sm", "0.875rem", "calc(1.25 / 0.875)"),
+    ("base", "1rem", "1.5"),
+    ("lg", "1.125rem", "calc(1.75 / 1.125)"),
+    ("xl", "1.25rem", "1.4"),
+    ("2xl", "1.5rem", "calc(2 / 1.5)"),
+    ("3xl", "1.875rem", "1.2"),
+]
+
+priv const FONT_RANGES: [(str, str); 6] = [
+    ("cyrillic-ext", "U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F"),
+    ("cyrillic", "U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116"),
+    ("symbols2", "U+2000-2001, U+2004-2008, U+200A, U+23B8-23BD, U+2500-259F"),
+    ("vietnamese", "U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB"),
+    ("latin-ext", "U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF"),
+    ("latin", "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"),
+]
+
+priv const SANS_WEIGHTS: [str; 4] = ["400", "500", "600", "700"]
+
+priv struct FontFace {
+    family: str
+    url: str
+    weight: str
+    unicode_range: str
+}
+
+priv fn FontFace.css(f: FontFace) -> str {
+    "@font-face{font-family:\"${f.family}\";src:url(\"${f.url}\") format(\"woff2\");font-display:swap;font-weight:${f.weight};font-style:normal;unicode-range:${f.unicode_range}}\n"
+}
+
+/// The fallback metrics match Geist, so text doesn't shift when the web font arrives.
+priv fn font_css(urls: Map<str, str>) -> str {
+    let out = ""
+    for weight in ["400", "500"] {
+        out.push("@font-face{font-family:\"Geist Sans fallback: Arial\";src:local(\"Arial\");font-weight:$weight;size-adjust:106.1012%;ascent-override:86.7097%;descent-override:20.7349%;line-gap-override:9.425%}\n")
+    }
+    out.push("@font-face{font-family:\"Geist Sans fallback: Arial\";src:local(\"Arial Bold\");font-weight:700;size-adjust:98.5457%;ascent-override:93.3577%;descent-override:22.3247%;line-gap-override:10.1476%}\n")
+    out.push("@font-face{font-family:\"Geist Mono fallback: Courier New\";src:local(\"Courier New\");size-adjust:85.986%;ascent-override:116.8795%;descent-override:34.3079%}\n")
+    for weight in SANS_WEIGHTS {
+        out.push(FontFace {
+            family: "Geist Sans", url: urls.get_cloned("geist-sans-latin-$weight") ?? "", weight: weight.clone(), unicode_range: FONT_RANGES[5].1.clone(),
+        }.css())
+    }
+    for range in FONT_RANGES {
+        out.push(FontFace {
+            family: "Geist Mono", url: urls.get_cloned("geist-mono-${range.0}-400") ?? "", weight: "400", unicode_range: range.1.clone(),
+        }.css())
+    }
+    out
+}
+
+/// `light-dark()` follows color-scheme, which the theme toggle overrides through data-theme.
+priv fn theme_css() -> str {
+    let out = ":root{color-scheme:light dark;--radius:0.625rem;--spacing:0.25rem;"
+    for t in theme_tokens() {
+        if t.light == t.dark { out.push("--${t.name}:${t.light};") } else { out.push("--${t.name}:light-dark(${t.light},${t.dark});") }
+    }
+    out.push("--font-geist-sans:\"Geist Sans\",\"Geist Sans fallback: Arial\",\"Hiragino Sans\",\"Hiragino Kaku Gothic ProN\",\"Noto Sans JP\",\"Noto Sans CJK JP\",\"Yu Gothic UI\",Meiryo,sans-serif;")
+    out.push("--font-geist-mono:\"Geist Mono\",\"Geist Mono fallback: Courier New\",ui-monospace,monospace}\n")
+    out.push(":root[data-theme=light]{color-scheme:light}\n:root[data-theme=dark]{color-scheme:dark}\n")
+    out
+}

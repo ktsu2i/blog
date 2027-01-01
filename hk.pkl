@@ -1,7 +1,6 @@
 amends "hk:/Config.pkl"
 import "hk:/Builtins.pkl"
 
-// node_modules/.bin is not on PATH in git hooks, so frontend tools run through pnpm.
 local linters = new Mapping<String, Step> {
     ["forbid_yml"] {
         glob = List("**/*.yml")
@@ -11,17 +10,7 @@ local linters = new Mapping<String, Step> {
             exit 1
             """
     }
-    ["oxfmt"] = (Builtins.oxfmt) {
-        check = "pnpm exec oxfmt --check --no-error-on-unmatched-pattern {{files}}"
-        check_diff = "hk util format-diff {{files}} -- pnpm exec oxfmt --stdin-filepath {}"
-        fix = "pnpm exec oxfmt --write --no-error-on-unmatched-pattern {{files}}"
-    }
-    ["oxlint"] {
-        glob = List("**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", "**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts")
-        // oxfmt also writes these files.
-        depends = "oxfmt"
-        check = "pnpm exec oxlint --type-aware --no-error-on-unmatched-pattern {{files}}"
-    }
+    ["oxfmt"] = Builtins.oxfmt
     ["blood"] {
         glob = List("**/*.blood")
         check = "blood check && blood lint"

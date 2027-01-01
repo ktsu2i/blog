@@ -10,6 +10,8 @@ priv const CARD_WIDTHS: [u32; 3] = [416, 832, 1200]
 pub struct BuildOptions {
     pub out: str
     pub drafts: bool
+    /// Sets the copyright year and the time in the current job.
+    pub now: std.time.Timestamp
 }
 
 pub struct BuildError {
@@ -170,25 +172,35 @@ priv fn embeds_for(out: str, body: str) -> Map<str, html.Html>
 
 // --- Site
 
-priv fn write_page(out: str, path: str, doc: str) needs { std.sys.Fs } fails { std.sys.IoError } {
-    write_public("$out${path}index.html", doc)?
+/// Stands in for the stylesheet's URL until every page's classes are known.
+priv const CSS_PLACEHOLDER: str = "/assets/site.css"
+
+/// A rendered page and the file it goes to.
+priv struct Document {
+    path: str
+    body: str
 }
 
-/// Fonts first, because the stylesheet refers to their hashed names.
-priv fn write_styles(out: str) -> (str, Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
-    let css = std.sys.Fs.read_text("$ASSET_DIR/site.css")?
-    let preload: Map<str, str> = Map.new()
+/// URLs by file stem, e.g. `geist-sans-latin-400`.
+priv fn write_fonts(out: str) -> Map<str, str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let urls: Map<str, str> = Map.new()
     for entry in std.sys.Fs.list("$ASSET_DIR/fonts")? {
         let stem = std.text.strip_suffix(entry.name, ".woff2") ?? continue
-        let url = write_asset(out, stem, "woff2", std.sys.Fs.read("$ASSET_DIR/fonts/${entry.name}")?.view_of())?
-        css = css.replace("\"fonts/${entry.name}\"", "\"$url\"")
-        preload.insert(stem, url)
+        let bytes = std.sys.Fs.read("$ASSET_DIR/fonts/${entry.name}")?
+        let url = write_asset(out, stem, "woff2", bytes.view_of())?
+        urls.insert(stem, url)
     }
-    let fonts: Vec<str> = []
-    for weight in ["400", "500", "600", "700"] {
-        if preload.get_cloned("geist-sans-latin-$weight") is .Some(url) { fonts.push(url) }
-    }
-    (write_asset(out, "site", "css", css)?, fonts)
+    urls
+}
+
+/// Writes the pages and a stylesheet with just the classes they use.
+priv fn write_documents(out: str, docs: [Document], fonts: Map<str, str>)
+    needs { std.sys.Fs } fails { std.sys.IoError, StyleError }
+{
+    let classes: Set<str> = Set.new()
+    for d in docs { collect_classes(d.body, mut classes) }
+    let css_url = write_asset(out, "site", "css", stylesheet(fonts, classes)?)?
+    for d in docs { write_public("$out${d.path}", d.body.replace(CSS_PLACEHOLDER, css_url))? }
 }
 
 priv fn write_og_images(out: str, avatar: image.Image, titles: [(str, str)])
@@ -210,9 +222,9 @@ priv fn write_og_images(out: str, avatar: image.Image, titles: [(str, str)])
 }
 
 pub fn build_site(o: BuildOptions) -> u64
-    needs { http.Client, std.sys.Fs, std.sys.Clock, std.sys.Stdio }
+    needs { http.Client, std.sys.Fs, std.sys.Stdio }
     fails {
-        std.sys.IoError, std.Malformed, BuildError, ContentError, DiagramError, FetchError, OgError,
+        std.sys.IoError, std.Malformed, BuildError, ContentError, DiagramError, FetchError, OgError, StyleError,
         html.Error, xml.Writer.Error,
     }
 {
@@ -222,7 +234,11 @@ pub fn build_site(o: BuildOptions) -> u64
     copy_tree("public", out)?
 
     let avatar = decode_image("avatar.jpg", std.sys.Fs.read("$ASSET_DIR/avatar.jpg")?.view_of())?
-    let (css_url, font_urls) = write_styles(out)?
+    let fonts = write_fonts(out)?
+    let font_urls: Vec<str> = []
+    for weight in SANS_WEIGHTS {
+        if fonts.get_cloned("geist-sans-latin-$weight") is .Some(url) { font_urls.push(url) }
+    }
     let pictures: Map<str, Picture> = Map.new()
     let bengo4 = load_bengo4()?
     for p in merge_feed([], bengo4)? {
@@ -234,18 +250,18 @@ pub fn build_site(o: BuildOptions) -> u64
         pictures.insert(talk.thumbnail_url.clone(), Picture { src: urls[0].clone() })
     }
     let site = Site {
-        css_url,
-        js_url: write_asset(out, "site", "js", std.sys.Fs.read("$ASSET_DIR/site.js")?.view_of())?,
+        css_url: CSS_PLACEHOLDER.clone(),
         font_urls,
         avatar: write_asset(out, "avatar", "jpg", std.sys.Fs.read("$ASSET_DIR/avatar.jpg")?.view_of())?,
         avatar_80: avatar_picture(out, avatar, 80)?,
         avatar_128: avatar_picture(out, avatar, 128)?,
         pictures,
-        now: std.sys.Clock.wall(),
+        now: o.now,
     }
 
     check_parity(load_posts(.Ja, true)?, load_posts(.En, true)?)?
     let paths: Vec<str> = []
+    let docs: Vec<Document> = []
     let og_titles: Vec<(str, str)> = [("/og/site.png", "ktsu2i.dev")]
     for l in LOCALES {
         let local = load_posts(l, o.drafts)?
@@ -253,23 +269,24 @@ pub fn build_site(o: BuildOptions) -> u64
         for p in local { posts.push(p.to_post(l)) }
         let feed = merge_feed(posts, bengo4)?
 
-        write_page(out, l.path("/"), home_page(site, l, feed)?)?
-        write_page(out, l.path("/blog/"), blog_page(site, l, feed)?)?
-        write_page(out, l.path("/talks/"), talks_page(site, l)?)?
-        write_page(out, l.path("/about/"), about_page(site, l)?)?
+        docs.push(Document { path: "${l.path("/")}index.html", body: home_page(site, l, feed)? })
+        docs.push(Document { path: "${l.path("/blog/")}index.html", body: blog_page(site, l, feed)? })
+        docs.push(Document { path: "${l.path("/talks/")}index.html", body: talks_page(site, l)? })
+        docs.push(Document { path: "${l.path("/about/")}index.html", body: about_page(site, l)? })
         for path in ["/", "/about/", "/blog/", "/talks/"] { paths.push(l.path(path)) }
         for i in 0..local.len() {
             let embeds = embeds_for(out, local[i].body)?
             let content = render_markdown(local[i].body, embeds, local[i].draft) catch {
                 DiagramError { message } => fail DiagramError { message: "${local[i].slug} (${l.code()}): $message" }
             }
-            write_page(out, posts[i].url, post_page(site, l, posts, i, content)?)?
+            docs.push(Document { path: "${posts[i].url}index.html", body: post_page(site, l, posts, i, content)? })
             paths.push(posts[i].url.clone())
             og_titles.push((l.path("/og/${local[i].slug}.png"), local[i].og_title.clone()))
         }
-        write_public("$out${l.path("/404.html")}", not_found_page(site, l)?)?
+        docs.push(Document { path: l.path("/404.html"), body: not_found_page(site, l)? })
         write_public("$out${l.path("/feed.xml")}", rss_feed(l, posts)?)?
     }
+    write_documents(out, docs, fonts)?
     write_og_images(out, avatar, og_titles)?
     paths.sort()
     write_public("$out/sitemap-0.xml", sitemap(paths)?)?

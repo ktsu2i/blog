@@ -1,0 +1,45 @@
+/// Tests for the generated stylesheet.
+namespace blog
+
+priv fn css_for(classes: [str]) -> str fails { StyleError } {
+    let set: Set<str> = Set.new()
+    for c in classes { set.insert(c.clone()) }
+    utility_css(set)?
+}
+
+test "utilities resolve spacing, colors and arbitrary values" {
+    assert css_for(["mt-2"])?.contains(".mt-2{margin-top:calc(var(--spacing) * 2);}")
+    assert css_for(["-mt-6"])?.contains(".-mt-6{margin-top:calc(calc(var(--spacing) * 6) * -1);}")
+    assert css_for(["py-0.5"])?.contains(".py-0\\.5{padding-block:calc(var(--spacing) * 0.5);}")
+    assert css_for(["bg-blue-500/15"])?.contains("color-mix(in oklab,oklch(62.3% 0.214 259.815) 15%,transparent)")
+    assert css_for(["text-[10rem]"])?.contains("{font-size:10rem}")
+    assert css_for(["bg-[#24292f]"])?.contains(".bg-\\[\\#24292f\\]{background-color:#24292f}")
+}
+
+test "variants wrap the selector and the rule" {
+    assert css_for(["hover:bg-accent"])?.contains("@media (hover:hover){.hover\\:bg-accent:hover{background-color:var(--accent)}}")
+    assert css_for(["open:backdrop:bg-black/50"])?.contains(":open::backdrop{")
+    assert css_for(["has-[>svg]:px-3"])?.contains(":has(> svg){padding-inline:")
+    let dark = css_for(["dark:hidden"])?
+    assert dark.contains(":is([data-theme=dark] *){display:none}")
+    assert dark.contains("@media (prefers-color-scheme:dark){.dark\\:hidden:is(html:not([data-theme]) *){display:none}}")
+}
+
+test "later rules win: variants after plain utilities, colors after widths" {
+    let css = css_for(["md:flex", "hidden", "border-transparent", "border", "leading-snug", "text-lg"])?
+    for pair in [(".hidden", ".md\\:flex"), (".border{", ".border-transparent"), (".text-lg", ".leading-snug")] {
+        assert std.text.find(css, pair.0)? < std.text.find(css, pair.1)?
+    }
+}
+
+test "an unknown class is an error" {
+    let message = try { let _ = css_for(["text-huge"])?; "" } catch { StyleError { message } => message }
+    assert message.contains("text-huge")
+}
+
+test "classes are collected unescaped" {
+    let found: Set<str> = Set.new()
+    collect_classes("<a class=\"p-4 has-[&gt;svg]:px-3\"><b class=\"p-4\">", mut found)
+    assert found.len() == 2
+    assert found.contains("has-[>svg]:px-3")
+}
