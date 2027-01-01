@@ -4,9 +4,12 @@
   "timezone": "Asia/Tokyo",
   "packageRules": [
     {
-      "description": "astro check does not support TypeScript 7 yet",
-      "matchPackageNames": ["typescript"],
-      "allowedVersions": "<7"
+      "description": "Fontsource 6 drops the WOFF files that Satori needs for OG images",
+      "matchPackageNames": [
+        "@fontsource/geist-sans",
+        "@fontsource/noto-sans-jp"
+      ],
+      "allowedVersions": "<6"
     },
     {
       "description": "Node majors are bumped by hand; @types/node follows .node-version",

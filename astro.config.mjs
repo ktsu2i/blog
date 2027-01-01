@@ -2,7 +2,6 @@ import { rename, rmdir } from "node:fs/promises";
 import { defineConfig, fontProviders } from "astro/config";
 import react from "@astrojs/react";
 import mdx from "@astrojs/mdx";
-import geistMonoUnicode from "@fontsource/geist-mono/unicode.json" with { type: "json" };
 import sitemap from "@astrojs/sitemap";
 import tailwindcss from "@tailwindcss/vite";
 import { unified } from "@astrojs/markdown-remark";
@@ -84,22 +83,12 @@ export default defineConfig({
       ],
     },
     {
-      // npm() emits file:// URLs that Astro 7.4 fails to read
-      provider: fontProviders.local(),
+      provider: fontProviders.npm({ remote: false }),
       name: "Geist Mono",
       cssVariable: "--font-geist-mono",
-      options: {
-        variants: Object.entries(geistMonoUnicode).map(
-          ([subset, unicodeRange]) => ({
-            weight: 400,
-            style: "normal",
-            src: [
-              `@fontsource/geist-mono/files/geist-mono-${subset}-400-normal.woff2`,
-            ],
-            unicodeRange: unicodeRange.split(","),
-          }),
-        ),
-      },
+      weights: [400],
+      styles: ["normal"],
+      options: { package: "@fontsource/geist-mono" },
       fallbacks: ["ui-monospace", "monospace"],
     },
   ],
