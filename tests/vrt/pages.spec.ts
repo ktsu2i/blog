@@ -29,6 +29,12 @@ for (const [name, path] of [
         element.textContent = "2025年4月 - 現在 (1年9ヶ月)";
       }
     });
+    // The copyright year changes every January
+    await page.getByText(/^\s*© \d{4}/).evaluateAll((elements) => {
+      for (const element of elements) {
+        element.innerHTML = element.innerHTML.replace(/© \d{4}/, "© 2026");
+      }
+    });
     await expect(page).toHaveScreenshot(`${name}.png`, { fullPage: true });
   });
 }

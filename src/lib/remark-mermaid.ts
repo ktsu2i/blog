@@ -13,14 +13,12 @@ const THEME = {
 };
 
 function renderDiagram(code: string, prefix: string): string {
-  return (
-    renderMermaidSVG(code, THEME)
-      // The site serves its own fonts; skip the Google Fonts requests
-      .replace(/^\s*@import url\(.*\);\n/gm, "")
-      // Marker IDs repeat per diagram; keep them unique within the page
-      .replace(/(\sid=")/g, `$1${prefix}`)
-      .replace(/url\(#/g, `url(#${prefix}`)
-  );
+  return renderMermaidSVG(code, THEME)
+    // The site serves its own fonts; skip the Google Fonts requests
+    .replace(/^\s*@import url\(.*\);\n/gm, "")
+    // Marker IDs repeat per diagram; keep them unique within the page
+    .replace(/(\sid=")/g, `$1${prefix}`)
+    .replace(/url\(#/g, `url(#${prefix}`);
 }
 
 // Renders ```mermaid code blocks to inline SVG at build time.

@@ -15,7 +15,7 @@ pnpm fetch:bengo4      # Fetch Bengo4 posts manually
 pnpm test              # Vitest
 pnpm test:coverage     # 100% coverage required on src/**/*.{ts,tsx}, excluding components/ui
 pnpm lint              # Oxlint (type-aware)
-pnpm typecheck         # astro check, covers .astro files
+pnpm typecheck         # tsc; @astrojs/ts-content-mapper covers .astro files
 pnpm format            # Oxfmt; .astro files go through Prettier since Oxfmt does not support them
 pnpm format:check
 pnpm knip              # Unused files, exports and dependencies (config: knip.json)
