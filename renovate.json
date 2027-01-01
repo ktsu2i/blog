@@ -14,7 +14,7 @@
       "groupName": "github actions"
     },
     {
-      "description": "The toolchain pin in package.blood must match mise.toml, and package.lock must be refreshed",
+      "description": "The toolchain pin in workspace.blood must match mise.toml, and package.lock must be refreshed",
       "matchPackageNames": ["anomalyco/blood"],
       "groupName": "blood"
     }

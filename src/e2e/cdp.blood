@@ -10,16 +10,16 @@ pub struct CdpError {
     pub message: str
 }
 
-/// A page under test. Requests to `ORIGIN` are answered from `root`; all others are blocked.
+/// A page under test. Requests to `ORIGIN` are answered by the site's own server code; all others are blocked.
 pub struct Browser {
     chrome: std.sys.IoChild
     /// Output received but not yet returned as a message.
     pending: std.bytes.Bytes
-    root: str
+    site: server.SiteFiles
     session: str
     next_id: u64
     page_url: str
-    /// Bytes the current page loaded by resource type, with text gzipped as nginx does.
+    /// Bytes the current page loaded by resource type, as sent.
     pub sizes: Map<str, u64>
     /// Exceptions and console errors since the last `open`.
     pub problems: Vec<str>
@@ -37,7 +37,7 @@ priv fn json_str(s: str) -> str { std.json.encode(s) }
 priv fn bad_reply(what: str) -> CdpError { CdpError { message: "unexpected reply: $what" } }
 
 /// Starts the browser. Call `start` next, and `close` in the end.
-pub fn Browser.launch(root: str) -> Browser needs { std.sys.Process } fails { CdpError } {
+pub fn Browser.launch(move site: server.SiteFiles) -> Browser needs { std.sys.Process } fails { CdpError } {
     // The binary's folder names differ by version and architecture. Chrome reads
     // commands from descriptor 3 and writes replies to 4.
     let launch = "exec /ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell $BROWSER_FLAGS about:blank 3<&0 4>&1 1>&2"
@@ -46,7 +46,7 @@ pub fn Browser.launch(root: str) -> Browser needs { std.sys.Process } fails { Cd
     let options = std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Null, own_group: false, reset_sigpipe: true }
     let chrome = std.sys.spawn_io(cmd, options) catch { _ => fail CdpError { message: "could not run docker" } }
     Browser {
-        chrome, pending: std.bytes.Bytes.new(), root: root.clone(), session: "", next_id: 1, page_url: "",
+        chrome, pending: std.bytes.Bytes.new(), site, session: "", next_id: 1, page_url: "",
         sizes: Map.new(), problems: [], blocked: [], loaded: false,
     }
 }
@@ -65,13 +65,15 @@ pub fn Browser.close(move b: Browser) needs { std.sys.Process } {
 
 /// Opens one blank page and takes over its requests.
 pub fn Browser.start(mut b: Browser)
-    needs { std.sys.Clock, std.sys.Fs } fails { CdpError }
+    needs { std.sys.Clock } fails { CdpError }
 {
     let target = b.call("Target.createTarget", "{\"url\":\"about:blank\"}")?
     let id = reply_str(target, "targetId")?
     let attached = b.call("Target.attachToTarget", "{\"targetId\":${json_str(id)},\"flatten\":true}")?
     b.session = reply_str(attached, "sessionId")?
-    for domain in ["Page", "Runtime", "Log"] { let _ = b.call("$domain.enable", "{}")? }
+    for domain in ["Page", "Runtime", "Log", "Network"] { let _ = b.call("$domain.enable", "{}")? }
+    // Every page has to load, and be weighed, as on a first visit.
+    let _ = b.call("Network.setCacheDisabled", "{\"cacheDisabled\":true}")?
     let _ = b.call("Fetch.enable", "{\"patterns\":[{\"urlPattern\":\"http*\"}]}")?
 }
 
@@ -113,7 +115,7 @@ priv fn Browser.receive(mut b: Browser, deadline: u64) -> Option<str> needs { st
 
 /// Runs a command and returns its `result` as JSON, handling page events meanwhile.
 pub fn Browser.call(mut b: Browser, method: str, params: str) -> str
-    needs { std.sys.Clock, std.sys.Fs } fails { CdpError }
+    needs { std.sys.Clock } fails { CdpError }
 {
     let id = b.send(method, params)?
     let deadline = deadline_after(CDP_TIMEOUT_MS)
@@ -141,7 +143,7 @@ priv fn raw_json(text: str, c: std.json.Cursor) -> str {
 
 /// Handles events for `ms` milliseconds.
 pub fn Browser.wait(mut b: Browser, ms: u64)
-    needs { std.sys.Clock, std.sys.Fs } fails { CdpError }
+    needs { std.sys.Clock } fails { CdpError }
 {
     let deadline = deadline_after(ms)
     while std.sys.Clock.now() < deadline {
@@ -149,9 +151,7 @@ pub fn Browser.wait(mut b: Browser, ms: u64)
     }
 }
 
-priv fn Browser.on_event(mut b: Browser, text: str)
-    needs { std.sys.Fs } fails { CdpError }
-{
+priv fn Browser.on_event(mut b: Browser, text: str) fails { CdpError } {
     let c = std.json.Cursor.new(text)
     try {
         let params = c.opt_field("params")? ?? return
@@ -168,8 +168,7 @@ priv fn Browser.on_event(mut b: Browser, text: str)
             }
             "Fetch.requestPaused" => {
                 let id = params.field("requestId")?.as_str()?
-                let url = params.field("request")?.field("url")?.as_str()?
-                b.answer(id, url, params.field("resourceType")?.as_str()?)?
+                b.answer(id, params.field("request")?, params.field("resourceType")?.as_str()?)?
             }
             _ => {}
         }
@@ -179,37 +178,49 @@ priv fn Browser.on_event(mut b: Browser, text: str)
     }
 }
 
-/// Serves one request like deploy/nginx.conf does.
-priv fn Browser.answer(mut b: Browser, id: str, url: str, kind: str)
-    needs { std.sys.Fs } fails { CdpError }
-{
-    let path = std.text.strip_prefix(url, ORIGIN) catch {
+@derive(std.Json)
+priv struct HeaderEntry { name: str, value: str }
+
+/// Lets the site's server code answer one request.
+priv fn Browser.answer(mut b: Browser, id: str, request: std.json.Cursor, kind: str) fails { CdpError, std.json.Bad } {
+    let url = request.field("url")?.as_str()?
+    let target = std.text.strip_prefix(url, ORIGIN) catch {
         _ => {
             b.blocked.push(url.clone())
             let _ = b.send("Fetch.failRequest", "{\"requestId\":${json_str(id)},\"errorReason\":\"BlockedByClient\"}")?
             return
         }
     }
-    path = std.text.splitn(std.text.splitn(path, "#", 2)[0], "?", 2)[0].clone()
-    let file = if path.ends_with("/") { "${b.root}${path}index.html" } else { "${b.root}$path" }
-    let status = 200u16
-    let body = std.sys.Fs.read(file) catch { _ => {
-        status = 404
-        let page = if path.starts_with("/en/") { "/en/404.html" } else { "/404.html" }
-        file = "${b.root}$page"
-        std.sys.Fs.read(file) catch { _ => fail CdpError { message: "$file is missing" } }
-    } }
-    let is_text = kind == "Document" || kind == "Stylesheet" || kind == "Script"
-    let size = if is_text { std.compress.gzip.compress(body.view_of()).len() } else { body.len() }
-    b.sizes.insert(kind.clone(), (b.sizes.get_cloned(kind) ?? 0) + size)
-    let mime = std.mime.from_path(file)
-    let encoded = std.enc.base64_str(body.view_of(), .Standard)
-    let _ = b.send("Fetch.fulfillRequest", "{\"requestId\":${json_str(id)},\"responseCode\":$status,\"responseHeaders\":[{\"name\":\"Content-Type\",\"value\":\"$mime\"}],\"body\":\"$encoded\"}")?
+    target = std.text.splitn(target, "#", 2)[0].clone()
+    let sent = request.field("headers")?
+    let headers = "Accept-Encoding: gzip\r\n"
+    for name in ["Cookie", "Content-Type"] {
+        if sent.opt_str(name)? is .Some(value) { headers.push("$name: $value\r\n") }
+    }
+    let method: http.Method = if request.field("method")?.as_str()? == "POST" { .Post } else { .Get }
+    let body = request.opt_str("postData")? ?? ""
+    let res = provide { server.StaticSite(b.site.clone()) } { http.call(method, target, headers, body) }
+    let bytes: Vec<u8> = match res.body {
+        .Bytes(x) => x.clone(),
+        .Text(x) => std.bytes.of_str(x),
+        _ => [],
+    }
+    b.sizes.insert(kind.clone(), (b.sizes.get_cloned(kind) ?? 0) + bytes.len())
+    if (res.header("Content-Encoding") ?? "") == "gzip" {
+        // Chrome takes the body of an intercepted request as already decoded.
+        bytes = std.compress.gzip.decompress(bytes.view_of(), 50_000_000) catch { _ => fail CdpError { message: "$url: bad gzip" } }
+    }
+    let entries: Vec<HeaderEntry> = [HeaderEntry { name: "Content-Type", value: res.content_type.clone() }]
+    for name in ["Location", "Set-Cookie", "Cache-Control"] {
+        if res.header(name) is .Some(value) { entries.push(HeaderEntry { name: name.clone(), value }) }
+    }
+    let encoded = std.enc.base64_str(bytes.view_of(), .Standard)
+    let _ = b.send("Fetch.fulfillRequest", "{\"requestId\":${json_str(id)},\"responseCode\":${res.status},\"responseHeaders\":${std.json.encode(entries)},\"body\":\"$encoded\"}")?
 }
 
 /// Loads a site path and waits for its fonts and two frames.
 pub fn Browser.open(mut b: Browser, path: str)
-    needs { std.sys.Clock, std.sys.Fs } fails { CdpError }
+    needs { std.sys.Clock } fails { CdpError }
 {
     b.loaded = false
     b.page_url = "$ORIGIN$path"
@@ -227,7 +238,7 @@ pub fn Browser.open(mut b: Browser, path: str)
 
 /// Evaluates an expression, awaiting a promise, and returns its value as a string.
 pub fn Browser.eval(mut b: Browser, expression: str) -> str
-    needs { std.sys.Clock, std.sys.Fs } fails { CdpError }
+    needs { std.sys.Clock } fails { CdpError }
 {
     let wrapped = "(async () => String(await ($expression)))()"
     let result = b.call("Runtime.evaluate", "{\"expression\":${json_str(wrapped)},\"awaitPromise\":true,\"returnByValue\":true,\"userGesture\":true}")?
@@ -243,7 +254,7 @@ pub fn Browser.eval(mut b: Browser, expression: str) -> str
 
 /// Presses and releases the mouse at the middle of the first element matching `selector`.
 pub fn Browser.click(mut b: Browser, selector: str)
-    needs { std.sys.Clock, std.sys.Fs } fails { CdpError }
+    needs { std.sys.Clock } fails { CdpError }
 {
     let at = b.eval("(() => { const e = document.querySelector(${json_str(selector)}); e.scrollIntoView({block: 'center', behavior: 'instant'}); const r = e.getBoundingClientRect(); return `\"x\":$${r.x + r.width / 2},\"y\":$${r.y + r.height / 2}`; })()")?
     for kind in ["mousePressed", "mouseReleased"] {
@@ -252,7 +263,7 @@ pub fn Browser.click(mut b: Browser, selector: str)
 }
 
 pub fn Browser.emulate(mut b: Browser, width: u32, height: u32, scheme: str)
-    needs { std.sys.Clock, std.sys.Fs } fails { CdpError }
+    needs { std.sys.Clock } fails { CdpError }
 {
     let _ = b.call("Emulation.setDeviceMetricsOverride", "{\"width\":$width,\"height\":$height,\"deviceScaleFactor\":1,\"mobile\":false}")?
     let _ = b.call("Emulation.setEmulatedMedia", "{\"features\":[{\"name\":\"prefers-color-scheme\",\"value\":\"$scheme\"}]}")?
@@ -260,7 +271,7 @@ pub fn Browser.emulate(mut b: Browser, width: u32, height: u32, scheme: str)
 
 /// A PNG of the viewport, or of the whole page.
 pub fn Browser.screenshot(mut b: Browser, full_page: bool) -> Vec<u8>
-    needs { std.sys.Clock, std.sys.Fs } fails { CdpError }
+    needs { std.sys.Clock } fails { CdpError }
 {
     let size = if full_page {
         b.eval("`\"width\":$${innerWidth},\"height\":$${document.documentElement.scrollHeight}`")?

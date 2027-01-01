@@ -117,15 +117,6 @@ priv fn posting_schema(p: Page, title: str, description: str, published: str) ->
     }
 }
 
-/// Makes a click store `value` as the theme. The attribute names belong to blood-web.
-priv fn theme_tap(value: str) -> html.Attrs {
-    html.Attrs.new()
-        .set("data-bw-tap", "doc-attr")
-        .set("data-bw-name", "data-theme")
-        .set("data-bw-value", value)
-        .set("data-bw-remember", "1")
-}
-
 priv fn head(s: Site, p: Page) -> html.Html fails { html.Error } {
     let t = p.locale.strings()
     let title = match p.title {
@@ -180,14 +171,6 @@ priv fn head(s: Site, p: Page) -> html.Html fails { html.Error } {
     }
     let person = html.json(person_schema(s.avatar))
     let feed = "$SITE_URL${p.locale.path("/feed.xml")}"
-    // The tap runtime restores a stored theme from these tags before first paint,
-    // and handles clicks on the toggles later.
-    let stored_theme = html.each(["light", "dark"]) { value =>
-        html.strict"""
-        <meta ${theme_tap(value)}>
-        """?
-    }?
-    let tap = html.Html.raw_trusted("<script>${web.runtime.TAP_JS}</script>")
     html.strict"""
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -209,7 +192,6 @@ priv fn head(s: Site, p: Page) -> html.Html fails { html.Error } {
     $published$image$robots
     <link rel="alternate" type="application/rss+xml" href="$feed" title="${t.common_site_name}">
     <script type="application/ld+json">$person</script>$posting
-    $stored_theme$tap
     """?
 }
 
@@ -274,8 +256,11 @@ priv fn header(p: Page) -> html.Html fails { html.Error } {
         <div class="flex items-center gap-1 md:gap-6">
           <nav class="hidden items-center gap-6 md:flex">${nav_items(p, "text-sm")?}</nav>
           ${language_toggle(p)?}
-          <button type="button" class="${icon_button()} dark:hidden" ${theme_tap("dark")} aria-label="${t.nav_use_dark}">${icon(.Moon, "size-5")}</button>
-          <button type="button" class="${icon_button().replace("inline-flex", "hidden")} dark:inline-flex" ${theme_tap("light")} aria-label="${t.nav_use_light}">${icon(.Sun, "size-5")}</button>
+          <form method="post" action="${server.THEME_PATH}" class="contents">
+            <input type="hidden" name="page" value="${p.path}">
+            <button name="theme" value="dark" class="${icon_button()} dark:hidden" aria-label="${t.nav_use_dark}">${icon(.Moon, "size-5")}</button>
+            <button name="theme" value="light" class="${icon_button().replace("inline-flex", "hidden")} dark:inline-flex" aria-label="${t.nav_use_light}">${icon(.Sun, "size-5")}</button>
+          </form>
           <div class="md:hidden">${mobile_nav(p)?}</div>
         </div>
       </div>

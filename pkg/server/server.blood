@@ -1,0 +1,145 @@
+/// The web server for a built site, used in production, by `dev` and `serve`, and by the tests.
+namespace server
+
+priv struct SiteFile {
+    content_type: str
+    etag: str
+    body: Vec<u8>
+    /// Empty when compression would not help.
+    gzipped: Vec<u8>
+}
+
+/// Every file of a built site by URL path, so a request never touches the disk.
+pub struct SiteFiles {
+    files: Map<str, SiteFile>
+}
+
+priv const THEMES: [str; 2] = ["light", "dark"]
+pub const THEME_PATH: str = "/theme/"
+
+priv fn site_file(path: str, move body: Vec<u8>) -> SiteFile {
+    let content_type = std.mime.from_path(path) ?? "application/octet-stream"
+    let is_text = false
+    for ext in [".html", ".css", ".svg", ".xml", ".json", ".txt"] { if path.ends_with(ext) { is_text = true } }
+    if is_text && !content_type.contains("charset") { content_type = "$content_type; charset=utf-8" }
+    SiteFile {
+        content_type,
+        etag: "\"${std.enc.hex_32(std.hash.blake3(body.view_of()))[0..16]}\"",
+        gzipped: if is_text { std.compress.gzip.compress(body.view_of()) } else { [] },
+        body,
+    }
+}
+
+priv fn load_dir(mut files: Map<str, SiteFile>, root: str, dir: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for entry in std.sys.Fs.list("$root$dir")? {
+        if entry.name.starts_with(".") { continue }
+        let path = "$dir/${entry.name}"
+        if entry.kind == .Dir {
+            load_dir(mut files, root, path)?
+        } else {
+            files.insert(path.clone(), site_file(path, std.sys.Fs.read("$root$path")?))
+        }
+    }
+}
+
+pub fn load_site(root: str) -> SiteFiles needs { std.sys.Fs } fails { std.sys.IoError } {
+    let files: Map<str, SiteFile> = Map.new()
+    load_dir(mut files, root, "")?
+    SiteFiles { files }
+}
+
+/// The file as an answer. Pages carry the visitor's theme, so they vary by cookie.
+priv fn file_response(f: SiteFile, status: u16, theme: str, req: http.Request) -> http.Response {
+    let is_page = f.content_type.starts_with("text/html")
+    let themed: Option<SiteFile> = if is_page && theme != "" {
+        let page = std.text.from_utf8_lossy(f.body.view_of()).replace("<html lang=", "<html data-theme=\"$theme\" lang=")
+        .Some(site_file("themed.html", std.bytes.of_str(page)))
+    } else { .None }
+    let file = themed ?? f
+    let unchanged = status == 200 && (req.header("If-None-Match") ?? "").contains(file.etag)
+    let accepts_gzip = (req.header("Accept-Encoding") ?? "").contains("gzip")
+    let compress = accepts_gzip && !file.gzipped.is_empty()
+    let res = if unchanged { http.Response.empty(304) } else {
+        http.Response.bytes(status, if compress { file.gzipped.clone() } else { file.body.clone() }).with_content_type(file.content_type)
+    }
+    if compress && !unchanged { res = res.with_header("Content-Encoding", "gzip") }
+    if status == 200 { res = res.with_header("ETag", file.etag) }
+    res.with_header("Vary", if is_page { "Accept-Encoding, Cookie" } else { "Accept-Encoding" })
+}
+
+/// Stores the theme from the header's form and returns to the page it was sent from.
+priv fn choose_theme(site: SiteFiles, req: http.Request) -> http.Response {
+    let theme = ""
+    let back = "/"
+    for field in std.text.split(std.text.from_utf8_lossy(req.body_bytes()), "&") {
+        for t in THEMES { if field == "theme=$t" { theme = t.clone() } }
+        if field.starts_with("page=") {
+            let page = field[5..field.len()].clone().replace("%2F", "/")
+            // Only known pages, so this can't redirect to another site.
+            if page.ends_with("/") && site.files.contains_str("${page}index.html") { back = page }
+        }
+    }
+    if theme == "" { return http.Response.status(400) }
+    http.Response.empty(303)
+        .with_header("Location", back)
+        .with_header("Set-Cookie", "theme=$theme; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly")
+        .with_header("Cache-Control", "no-store")
+}
+
+pub layer StaticSite(move site: SiteFiles): http.App {
+    // `handle` also runs for unmatched paths, so one route is enough.
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } { b.add(.Get, "/", 0)? }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        let path = std.text.from_utf8_lossy(req.path())
+        let method = req.method()
+        if path == THEME_PATH && method == .Post { return choose_theme(site, req) }
+        if method != .Get && method != .Head { return http.Response.wrong_method("GET, HEAD") }
+        if path == "/healthz" { return http.Response.no_content() }
+
+        let chosen = http.Cookie.get(req.header("Cookie") ?? "", "theme") ?? ""
+        let theme = if chosen == "light" || chosen == "dark" { chosen } else { "" }
+        let name = if path.ends_with("/") { "${path}index.html" } else { path.clone() }
+        if site.files.get_cloned(name) is .Some(file) {
+            let cache = if path.starts_with("/assets/") { "public, max-age=31536000, immutable" } else { "public, max-age=0, must-revalidate" }
+            if file.content_type.starts_with("text/html") { cache = "private, max-age=0, must-revalidate" }
+            return file_response(file, 200, theme, req).with_header("Cache-Control", cache)
+        }
+        // `//host` would be read as another site.
+        if !path.starts_with("//") && site.files.contains_str("$path/index.html") {
+            return http.Response.empty(301).with_header("Location", "$path/")
+        }
+        let missing = if path.starts_with("/en/") { "/en/404.html" } else { "/404.html" }
+        match site.files.get_cloned(missing) {
+            .Some(file) => file_response(file, 404, theme, req).with_header("Cache-Control", "private, max-age=0, must-revalidate"),
+            .None => http.Response.status(404),
+        }
+    }
+}
+
+/// Serves `root` until SIGTERM or SIGINT, then finishes open requests.
+pub fn serve_dir(root: str, addr: u32, port: u16) -> bool
+    needs { std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Signals, std.sys.Stdio }
+{
+    let problem = try {
+        serve_site(load_site(root)?, root, addr, port)?
+        ""
+    } catch {
+        std.sys.IoError { kind, path } => "could not serve $root on port $port: $kind $path"
+        conflict => "the routes conflict: ${std.text.show(conflict)}"
+    }
+    if problem != "" { std.sys.Stdio.eprintln("error: $problem") }
+    problem == ""
+}
+
+priv fn serve_site(move site: SiteFiles, root: str, addr: u32, port: u16)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Signals, std.sys.Stdio }
+    fails { std.sys.IoError, http.RouteConflict }
+{
+    let listener = http.listen_on(addr, port)?
+    defer { std.sys.Net.close(move listener) catch { std.sys.IoError { kind, .. } => std.sys.Stdio.eprintln("warning: closing the port: $kind") } }
+    let signals = std.sys.Signals.open([.Term, .Int])?
+    defer { std.sys.Signals.close(move signals) catch { std.sys.IoError { kind, .. } => std.sys.Stdio.eprintln("warning: closing the signal watcher: $kind") } }
+    std.sys.Stdio.eprintln("serving $root on http://localhost:$port/")
+    provide { StaticSite(move site) } { http.serve_on_signals(listener, signals, http.ServeOptions {}, { _ => .Continue })? }
+}

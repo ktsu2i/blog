@@ -6,5 +6,5 @@ Personal blog and portfolio site by Kaito Tsutsui.
 
 ## Tech Stack
 
-- [Blood](https://github.com/anomalyco/blood), for the site generator, styles and tests
-- [nginx](https://nginx.org/) on a homelab [Kubernetes](https://kubernetes.io/) cluster
+- [Blood](https://github.com/anomalyco/blood), for the site generator, styles, web server and tests
+- A homelab [Kubernetes](https://kubernetes.io/) cluster

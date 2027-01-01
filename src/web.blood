@@ -187,9 +187,8 @@ pub fn fetch_x_embed(url: str) -> html.Html
     let reply = std.json.decode_bytes<Oembed>(body.view_of()) catch {
         std.json.Bad { .. } => fail FetchError { url: url.clone(), message: "unexpected oEmbed reply" }
     }
-    // Repeated tags are harmless: the script runs once per page.
-    let script = "<script async src=\"https://platform.twitter.com/widgets.js\"></script>"
-    html.Html.raw_trusted("<div class=\"x-embed\">${std.text.trim(reply.html)}</div>$script")
+    // Without X's script this stays a plain quote, styled in base.blood.
+    html.Html.raw_trusted("<div class=\"x-embed\">${std.text.trim(reply.html)}</div>")
 }
 
 // --- Bengo4

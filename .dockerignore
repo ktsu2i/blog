@@ -1,3 +1,8 @@
 *
-!deploy/nginx.conf
 !dist
+!mise.lock
+!package.blood
+!package.lock
+!pkg
+!src
+!workspace.blood

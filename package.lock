@@ -135,14 +135,6 @@ Lock {
       caps: [.Fs, .Net]
     }
     LockedDep {
-      name: "web.runtime"
-      url: "https://github.com/anomalyco/blood-web.git"
-      version: "0.1.0"
-      commit: "fb549d55c5bc987931e3bf1c2eef594e297ed0d0"
-      hash: "blake3:d0b8d0bb0b48ba068c3709dbf53e646070f58ca2f9c7b3977137aeef76206e91"
-      path: "pkg/web/runtime"
-    }
-    LockedDep {
       name: "xml"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"

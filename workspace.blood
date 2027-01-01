@@ -1,0 +1,10 @@
+/// The site and its web server. The server is separate because the site's TLS library has no musl build.
+Workspace {
+    members: [".", "pkg/*"]
+    toolchain: "0.0.30"
+    grants: [
+        Grant { via: ["http", "schedule"], source: .Blood, caps: [.Clock] }
+        Grant { via: ["http", "tls"], source: .Blood, caps: [.Fs] }
+        Grant { via: ["http", "tls.io"], source: .Blood, caps: [.Fs, .Net] }
+    ]
+}

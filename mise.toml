@@ -45,6 +45,11 @@ run = ".cache/blog fetch-bengo4"
 description = "Run the Blood tests"
 run = "blood test"
 
+[tasks.smoke]
+description = "Build the container image and check it (needs Docker)"
+depends = ["build"]
+run = ["docker build --tag blog:test .", ".cache/blog smoke blog:test"]
+
 [tasks.e2e]
 description = "Run the browser tests (needs Docker)"
 depends = ["compile"]

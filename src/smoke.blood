@@ -1,0 +1,100 @@
+/// Checks a container image of the site over HTTP: `blog smoke <image>`.
+namespace blog
+
+priv fn docker(args: [str]) -> Option<str> needs { std.sys.Process, std.sys.Stdio } {
+    let cmd = std.sys.command("docker")
+    for arg in args { cmd.args.push(arg.clone()) }
+    let out = std.sys.Process.run(cmd) catch {
+        std.sys.Nonzero { .. } => {
+            std.sys.Stdio.eprintln("error: docker ${args[0]} failed")
+            return .None
+        }
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("error: could not run docker")
+            return .None
+        }
+    }
+    .Some(std.text.trim(out.stdout).clone())
+}
+
+/// Sends a request without following redirects.
+priv fn send(move req: http.ClientRequest) -> Option<http.ClientResponse> needs { http.Client } {
+    let results = http.Client.execute_all([move req], 1)
+    let first = results.pop() catch { std.NotFound { .. } => return .None }
+    match first {
+        .Ok(res) => .Some(res),
+        .Err(_) => .None,
+    }
+}
+
+priv fn expect(mut failed: u64, name: str, got: str, want: str) needs { std.sys.Stdio } {
+    if got == want {
+        std.sys.Stdio.eprintln("ok   $name ($got)")
+        return
+    }
+    failed += 1
+    std.sys.Stdio.eprintln("FAIL $name: expected '$want', got '$got'")
+}
+
+priv fn wait_until_up(base: str) -> bool needs { http.Client, std.sys.Clock } {
+    for _ in 0..50 {
+        if send(http.ClientRequest.get("$base/healthz")) is .Some(_) { return true }
+        std.sys.Clock.sleep(std.time.millis(200))
+    }
+    false
+}
+
+priv fn smoke_checks(base: str) -> u64 needs { http.Client, std.sys.Stdio } {
+    let failed = 0u64
+    let statuses = [
+        ("/healthz", "204"), ("/", "200"), ("/en/", "200"), ("/blog/", "200"), ("/blog", "301 /blog/"),
+        ("/feed.xml", "200"), ("/sitemap-index.xml", "200"), ("/nope/", "404"), ("/en/nope/", "404"),
+        ("/og/", "404"), ("/en/og/", "404"), ("/../etc/passwd", "404"), ("//example.com", "404"),
+    ]
+    for s in statuses {
+        let got = match send(http.ClientRequest.get("$base${s.0}")) {
+            .Some(res) => std.text.trim("${res.status} ${res.header("Location") ?? ""}").clone(),
+            .None => "no answer",
+        }
+        expect(mut failed, s.0, got, s.1)
+    }
+    for page in [("/nope/", "ja"), ("/en/nope/", "en"), ("/og/", "ja"), ("/en/og/", "en")] {
+        let body = match send(http.ClientRequest.get("$base${page.0}")) {
+            .Some(res) => std.text.from_utf8_lossy(res.bytes()),
+            .None => "",
+        }
+        let lang = if body.contains("<html lang=\"${page.1}\"") { page.1 } else { "another language" }
+        expect(mut failed, "${page.0} lang", lang, page.1)
+    }
+    let form = http.ClientRequest.post("$base${server.THEME_PATH}").with_text_body("page=%2Fblog%2F&theme=dark")
+    let chosen = match send(move form) {
+        .Some(res) => "${res.status} ${res.header("Location") ?? ""} ${std.text.split(res.header("Set-Cookie") ?? "", ";")[0]}",
+        .None => "no answer",
+    }
+    expect(mut failed, server.THEME_PATH, chosen, "303 /blog/ theme=dark")
+    failed
+}
+
+pub fn run_smoke(image: str) -> bool needs { http.Client, std.sys.Process, std.sys.Clock, std.sys.Stdio } {
+    // Same restrictions as the Kubernetes Deployment in the homelab repository.
+    let run = ["run", "--detach", "--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL", "--publish", "127.0.0.1::8080", image.clone()]
+    let container = docker(run) ?? return false
+    let ok = match docker(["port", container.clone(), "8080/tcp"]) {
+        .Some(address) => {
+            let base = "http://$address"
+            if wait_until_up(base) { smoke_checks(base) == 0 } else {
+                std.sys.Stdio.eprintln("error: the server did not start")
+                false
+            }
+        }
+        .None => false,
+    }
+    let started = std.sys.Clock.now()
+    let stopped = docker(["stop", container.clone()]) is .Some(_)
+    // Docker kills it after 10 seconds if SIGTERM is ignored.
+    if std.sys.Clock.now() - started > 8_000_000_000 {
+        std.sys.Stdio.eprintln("FAIL the server did not stop on SIGTERM")
+        ok = false
+    }
+    docker(["rm", "--force", container]) is .Some(_) && stopped && ok
+}

@@ -1,0 +1,74 @@
+/// Tests for the web server.
+namespace server
+
+priv fn sample_site() -> SiteFiles {
+    let files: Map<str, SiteFile> = Map.new()
+    let pages = [
+        ("/index.html", "<html lang=\"ja\">home"), ("/blog/index.html", "<html lang=\"ja\">blog"),
+        ("/404.html", "<html lang=\"ja\">missing"), ("/en/404.html", "<html lang=\"en\">missing"),
+        ("/assets/site.1.css", "a{}"),
+    ]
+    for p in pages { files.insert(p.0.clone(), site_file(p.0, std.bytes.of_str(p.1))) }
+    SiteFiles { files }
+}
+
+priv fn text_of(res: http.Response) -> str {
+    match res.body {
+        .Bytes(b) => std.text.from_utf8_lossy(b.view_of()),
+        .Text(t) => t.clone(),
+        _ => "",
+    }
+}
+
+test "pages, redirects and localized 404s" {
+    provide { StaticSite(sample_site()) } {
+        assert text_of(http.call(.Get, "/blog/")).ends_with("blog")
+        let moved = http.call(.Get, "/blog")
+        assert moved.status == 301
+        assert moved.header("Location") == .Some("/blog/")
+        assert http.call(.Get, "//blog").status == 404
+        assert text_of(http.call(.Get, "/en/x/")).contains("lang=\"en\"")
+        assert http.call(.Get, "/../serve.blood").status == 404
+        assert http.call(.Delete, "/").status == 405
+        assert http.call(.Get, "/healthz").status == 204
+    }
+}
+
+test "assets are cached for good and pages are revalidated" {
+    provide { StaticSite(sample_site()) } {
+        assert (http.call(.Get, "/assets/site.1.css").header("Cache-Control") ?? "").contains("immutable")
+        let page = http.call(.Get, "/")
+        let etag = page.header("ETag") ?? ""
+        assert etag != ""
+        assert http.call(.Get, "/", "If-None-Match: $etag\r\n").status == 304
+        // A page cached before the theme was chosen is out of date.
+        assert http.call(.Get, "/", "If-None-Match: $etag\r\nCookie: theme=dark\r\n").status == 200
+    }
+}
+
+test "the theme form sets a cookie that themes later pages" {
+    provide { StaticSite(sample_site()) } {
+        let res = http.call(.Post, THEME_PATH, "", "page=%2Fblog%2F&theme=dark")
+        assert res.status == 303
+        assert res.header("Location") == .Some("/blog/")
+        assert (res.header("Set-Cookie") ?? "").starts_with("theme=dark;")
+        assert text_of(http.call(.Get, "/", "Cookie: a=b; theme=dark\r\n")).starts_with("<html data-theme=\"dark\" lang=")
+        assert !text_of(http.call(.Get, "/", "Cookie: theme=\"><script>\r\n")).contains("data-theme")
+    }
+}
+
+test "the theme form rejects other values and other sites" {
+    provide { StaticSite(sample_site()) } {
+        assert http.call(.Post, THEME_PATH, "", "theme=pink").status == 400
+        for page in ["https://example.com/", "//example.com/", "/missing/"] {
+            assert http.call(.Post, THEME_PATH, "", "page=$page&theme=light").header("Location") == .Some("/")
+        }
+    }
+}
+
+test "compression is used only when accepted" {
+    provide { StaticSite(sample_site()) } {
+        assert http.call(.Get, "/").header("Content-Encoding") is .None
+        assert http.call(.Get, "/", "Accept-Encoding: gzip, br\r\n").header("Content-Encoding") == .Some("gzip")
+    }
+}

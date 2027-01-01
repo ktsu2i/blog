@@ -22,7 +22,7 @@ priv const BUDGETS: [(str, u64); 5] = [
     ("Stylesheet", 102_400),
     ("Font", 768_000),
     ("Image", 1_024_000),
-    ("Script", 153_600),
+    ("Script", 0),
 ]
 
 priv struct Viewport {
@@ -86,7 +86,7 @@ priv fn compare_shot(name: str, shot: [u8], update: bool) -> str needs { std.sys
 
 /// Runs axe-core for WCAG 2.2 AA and returns the violations.
 priv fn axe_problems(mut b: Browser, axe: str) -> str
-    needs { std.sys.Clock, std.sys.Fs } fails { CdpError }
+    needs { std.sys.Clock } fails { CdpError }
 {
     let _ = b.call("Runtime.evaluate", "{\"expression\":${json_str(axe)}}")?
     let found = b.eval("axe.run(document, {runOnly: {type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']}}).then((r) => r.violations.map((v) => v.id + ': ' + v.nodes.map((n) => n.target.join(' ')).join(', ')).join('; '))")?
@@ -137,22 +137,22 @@ priv fn player_requested(b: Browser) -> bool {
 
 /// Each step is an action and an expression that must become "true".
 priv fn try_controls(mut b: Browser, mut r: Report, axe: str)
-    needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio } fails { CdpError }
+    needs { std.sys.Clock, std.sys.Stdio } fails { CdpError }
 {
     b.emulate(1280, 800, "light")?
     b.open("/blog/")?
     let scheme = "getComputedStyle(document.body).backgroundColor"
     let light = b.eval(scheme)?
-    b.click("[data-bw-value=dark]:not(meta)")?
-    b.wait(300)?
+    b.click("button[value=dark]")?
+    b.wait(600)?
     let dark = b.eval(scheme)?
+    r.check("theme keeps the page", if b.eval("location.pathname")? == "/blog/" { "" } else { "it went to another page" })
     r.check("theme toggle", if light == dark { "the background stayed $light" } else { "" })
     b.open("/about/")?
     r.check("theme is remembered", if b.eval(scheme)? == dark { "" } else { "the next page is not dark" })
-    b.click("[data-bw-value=light]:not(meta)")?
-    b.wait(300)?
+    b.click("button[value=light]")?
+    b.wait(600)?
     r.check("theme toggles back", if b.eval(scheme)? == light { "" } else { "the page is still dark" })
-    let _ = b.eval("localStorage.clear()")?
 
     b.open("/blog/")?
     b.click("label:has(#filter-Zenn)")?
@@ -227,7 +227,7 @@ pub fn run_e2e(update: bool) -> bool
     let problem = try {
         let axe = std.text.from_utf8_lossy(fetch_cached(AXE_URL)?.view_of())
         if std.enc.hex_32(std.crypto.sha256(axe)) != AXE_SHA256 { fail CdpError { message: "$AXE_URL does not match its digest" } }
-        let b = Browser.launch(SITE_DIR)?
+        let b = Browser.launch(server.load_site(SITE_DIR)?)?
         let outcome = try {
             b.start()?
             let r = run_checks(mut b, axe, update)?

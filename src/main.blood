@@ -8,6 +8,7 @@ usage: blog <command>
   serve [port]          serve dist/ (default port 4321)
   dev [port]            build with drafts into .cache/dev and serve it (default port 3000)
   fetch-bengo4          refresh src/data/generated/bengo4.json
+  smoke <image>         check a container image of the site (needs Docker)
   e2e [update]          run the browser tests, or update their screenshots (needs Docker)
 """
 
@@ -52,20 +53,6 @@ priv fn refresh_bengo4() -> bool needs { http.Client, std.sys.Fs, std.sys.Stdio 
     problem == ""
 }
 
-priv fn serve_dir(root: str, port: u16) -> bool
-    needs { std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio }
-{
-    std.sys.Stdio.eprintln("serving $root on http://localhost:$port/")
-    provide { StaticSite(root.clone()) } {
-        try {
-            http.serve(port)?
-            true
-        } catch {
-            _ => { std.sys.Stdio.eprintln("error: could not listen on port $port"); false }
-        }
-    }
-}
-
 priv fn port_arg(args: [str], fallback: u16) -> u16 fails { std.Malformed } {
     if args.len() < 2 { return fallback }
     let n = std.text.parse_u64(args[1]) catch { _ => fail std.Malformed { at: 0 } }
@@ -80,12 +67,17 @@ pub fn main() -> u8 {
         let ok = try {
             match command {
                 "build" => build_to("dist", false, std.sys.Clock.wall()),
-                "serve" => serve_dir("dist", port_arg(args, 4321)?),
+                "serve" => server.serve_dir("dist", http.LOOPBACK, port_arg(args, 4321)?),
                 "dev" => {
                     let port = port_arg(args, 3000)?
-                    build_to(".cache/dev", true, std.sys.Clock.wall()) && serve_dir(".cache/dev", port)
+                    build_to(".cache/dev", true, std.sys.Clock.wall()) && server.serve_dir(".cache/dev", http.LOOPBACK, port)
                 }
                 "fetch-bengo4" => refresh_bengo4(),
+                "smoke" => {
+                    // The client refuses plain HTTP and local addresses by default.
+                    let local = http.ClientReactorConfig { allow_http: true, allow_private_ips: true }
+                    provide { http.Client.Reactor(local) } { args.len() > 1 && run_smoke(args[1]) }
+                }
                 "e2e" => run_e2e(args.len() > 1 && args[1] == "update"),
                 _ => { std.sys.Stdio.eprintln(USAGE); false }
             }

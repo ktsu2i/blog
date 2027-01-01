@@ -3,7 +3,6 @@ Package {
     name: "blog"
     src: "src"
     entry: "blog.main"
-    toolchain: "0.0.30"
     caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
     deps: [
         Dep { name: "color", source: .Blood }
@@ -12,17 +11,12 @@ Package {
         Dep { name: "image", source: .Blood }
         Dep { name: "md", source: .Blood }
         Dep { name: "mermaid", source: .Blood }
+        Dep { name: "server", source: .Path { path: "pkg/server" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio] }
         Dep { name: "svg", source: .Blood }
         Dep { name: "syntax", source: .Blood }
         Dep { name: "text.font", source: .Blood }
         Dep { name: "tls.awslc", source: .Blood, caps: [.Fs, .Random], allow_ffi: true }
         Dep { name: "xml", source: .Blood }
         Dep { name: "yaml", source: .Blood }
-        Dep { name: "web.runtime", source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "fb549d55c5bc987931e3bf1c2eef594e297ed0d0", path: "pkg/web/runtime" } }
-    ]
-    grants: [
-        Grant { via: ["http", "schedule"], source: .Blood, caps: [.Clock] }
-        Grant { via: ["http", "tls"], source: .Blood, caps: [.Fs] }
-        Grant { via: ["http", "tls.io"], source: .Blood, caps: [.Fs, .Net] }
     ]
 }
