@@ -10,7 +10,10 @@ local linters = new Mapping<String, Step> {
             exit 1
             """
     }
-    ["oxfmt"] = Builtins.oxfmt
+    ["oxfmt"] = (Builtins.oxfmt) {
+        // The standalone binary has no --stdin-filepath.
+        check_diff = null
+    }
     ["blood"] {
         glob = List("**/*.blood")
         check = "blood check && blood lint"
