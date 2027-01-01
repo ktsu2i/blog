@@ -29,6 +29,10 @@ for (const [name, path] of [
         element.textContent = "2025年4月 - 現在 (1年9ヶ月)";
       }
     });
+    // So does the copyright year, every January
+    await page.locator("footer p").evaluate((element) => {
+      element.textContent = "© 2026 ktsu2i.dev";
+    });
     await expect(page).toHaveScreenshot(`${name}.png`, { fullPage: true });
   });
 }

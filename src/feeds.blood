@@ -1,0 +1,55 @@
+/// RSS and sitemaps.
+namespace blog
+
+/// Local posts only, newest first.
+pub fn rss_feed(l: Locale, posts: [Post]) -> str fails { xml.Writer.Error, std.Malformed } {
+    let t = l.strings()
+    let w = xml.Writer.new()
+    w.declaration()?
+    w.begin_element("rss")?
+    w.attr("version", "2.0")?
+    w.begin_element("channel")?
+    w.text_element("title", t.common_site_name)?
+    w.text_element("description", t.common_site_description)?
+    w.text_element("link", "$SITE_URL/")?
+    for p in posts {
+        let url = "$SITE_URL${p.url}"
+        w.begin_element("item")?
+        w.text_element("title", p.title)?
+        w.text_element("link", url)?
+        w.begin_element("guid")?
+        w.attr("isPermaLink", "true")?
+        w.text(url)?
+        w.end_element()?
+        w.text_element("description", p.description)?
+        w.text_element("pubDate", http.format_date(parse_date(p.date)?))?
+        w.end_element()?
+    }
+    w.end_element()?
+    w.end_element()?
+    xml.Writer.finish(move w)?
+}
+
+priv const SITEMAP_NS: str = "http://www.sitemaps.org/schemas/sitemap/0.9"
+
+pub fn sitemap(paths: [str]) -> str fails { xml.Writer.Error } {
+    url_list("urlset", "url", paths)?
+}
+
+pub fn sitemap_index() -> str fails { xml.Writer.Error } {
+    url_list("sitemapindex", "sitemap", ["/sitemap-0.xml"])?
+}
+
+priv fn url_list(root: str, item: str, paths: [str]) -> str fails { xml.Writer.Error } {
+    let w = xml.Writer.new()
+    w.declaration()?
+    w.begin_element(root)?
+    w.attr("xmlns", SITEMAP_NS)?
+    for path in paths {
+        w.begin_element(item)?
+        w.text_element("loc", "$SITE_URL$path")?
+        w.end_element()?
+    }
+    w.end_element()?
+    xml.Writer.finish(move w)?
+}

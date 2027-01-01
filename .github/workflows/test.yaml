@@ -13,26 +13,19 @@ concurrency:
 
 jobs:
   test:
-    name: Test with coverage
+    name: Test
     runs-on: ubuntu-latest
     permissions:
-      actions: read
       contents: read
-      pull-requests: write
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
-          cache: true
-          require-lockfile: true
+          version: 2026.12.3
+          install_args: github:anomalyco/blood
 
-      - run: pnpm test:coverage
-
-      - uses: k1LoW/octocov-action@a167dc0dee441b7ffc45e1b862ab55ec0d87f278 # v1.5.2
-        if: ${{ !cancelled() }}
-        with:
-          version: v0.83.4
+      - run: mise run test

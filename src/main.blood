@@ -1,0 +1,94 @@
+/// Command line: `blog build`, `blog serve`, `blog dev` and `blog fetch-bengo4`.
+namespace blog
+
+priv const USAGE: str = """
+usage: blog <command>
+
+  build                 build the site into dist/
+  serve [port]          serve dist/ (default port 4321)
+  dev [port]            build with drafts into .cache/dev and serve it (default port 3000)
+  fetch-bengo4          refresh src/data/generated/bengo4.json
+"""
+
+priv fn build_to(out: str, drafts: bool) -> bool
+    needs { http.Client, std.sys.Fs, std.sys.Clock, std.sys.Stdio }
+{
+    let timer = std.time.Timer.start()
+    let problem = try {
+        let pages = build_site(BuildOptions { out: out.clone(), drafts })?
+        std.sys.Stdio.eprintln("built $pages pages into $out in ${timer.elapsed_ms()} ms")
+        ""
+    } catch {
+        ContentError { path, message } => "$path: $message"
+        DiagramError { message } => "diagram: $message"
+        BuildError { message } => message
+        OgError { message } => message
+        FetchError { url, message } => "$url: $message"
+        std.sys.IoError { kind, path } => "$path: $kind"
+        std.Malformed { .. } => "malformed text or date"
+        _ => {
+            std.sys.Stdio.eprintln("error: a template or feed produced invalid markup")
+            return false
+        }
+    }
+    if problem != "" { std.sys.Stdio.eprintln("error: $problem") }
+    problem == ""
+}
+
+priv fn refresh_bengo4() -> bool needs { http.Client, std.sys.Fs, std.sys.Stdio } {
+    let problem = try {
+        let posts = fetch_bengo4()?
+        std.sys.Fs.make_dir_all("src/data/generated")?
+        std.sys.Fs.write_atomic(BENGO4_JSON, std.json.encode(posts))?
+        std.sys.Stdio.eprintln("fetched ${posts.len()} posts from Bengo4 Creators' blog")
+        ""
+    } catch {
+        FetchError { url, message } => "$url: $message"
+        std.sys.IoError { kind, path } => "$path: $kind"
+    }
+    if problem != "" { std.sys.Stdio.eprintln("error: $problem") }
+    problem == ""
+}
+
+priv fn serve_dir(root: str, port: u16) -> bool
+    needs { std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio }
+{
+    std.sys.Stdio.eprintln("serving $root on http://localhost:$port/")
+    provide { StaticSite(root.clone()) } {
+        try {
+            http.serve(port)?
+            true
+        } catch {
+            _ => { std.sys.Stdio.eprintln("error: could not listen on port $port"); false }
+        }
+    }
+}
+
+priv fn port_arg(args: [str], fallback: u16) -> u16 fails { std.Malformed } {
+    if args.len() < 2 { return fallback }
+    let n = std.text.parse_u64(args[1]) catch { _ => fail std.Malformed { at: 0 } }
+    if n == 0 || n > 65535 { fail std.Malformed { at: 0 } }
+    n.to_u16()
+}
+
+pub fn main() -> u8 {
+    provide { tls.awslc.Sys, tls.awslc.Live, http.Client.Host } {
+        let args = std.os.args()
+        let command = if args.is_empty() { "" } else { args[0].clone() }
+        let ok = try {
+            match command {
+                "build" => build_to("dist", false),
+                "serve" => serve_dir("dist", port_arg(args, 4321)?),
+                "dev" => {
+                    let port = port_arg(args, 3000)?
+                    build_to(".cache/dev", true) && serve_dir(".cache/dev", port)
+                }
+                "fetch-bengo4" => refresh_bengo4(),
+                _ => { std.sys.Stdio.eprintln(USAGE); false }
+            }
+        } catch {
+            std.Malformed { .. } => { std.sys.Stdio.eprintln(USAGE); false }
+        }
+        if ok { 0 } else { 1 }
+    }
+}

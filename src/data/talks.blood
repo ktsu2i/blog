@@ -1,0 +1,52 @@
+/// Speaker Deck talks.
+namespace blog
+
+pub fn talks(l: Locale) -> Vec<Talk> {
+    [
+        Talk {
+            title: l.pick(
+                "業務の傍らで進める改善ループエンジニアリング",
+                "Improvement Loop Engineering Alongside Daily Work",
+            ),
+            event: l.pick(
+                "レバテックMeetup",
+                "Levtech Meetup",
+            ),
+            date: "2026-11-16",
+            speakerdeck_url: "https://speakerdeck.com/bengo4com/20261116-levtech-meetup-improvement-loop-engineering",
+            embed_url: "https://speakerdeck.com/player/671cbffe6b964d6e855ddb58a2cd8394?title=false",
+            thumbnail_url: "https://files.speakerdeck.com/presentations/671cbffe6b964d6e855ddb58a2cd8394/slide_0.jpg",
+            description: l.pick(
+                "日々の業務と並行して、AI エージェントがコードベースを改善し続けるループを作った取り組みについて発表しました。",
+                "Presented my work on building a loop in which AI agents keep improving the codebase alongside my daily work.",
+            ),
+        },
+        Talk {
+            title: l.pick(
+                "Go パッケージのサプライチェーン攻撃を防ぐ CI を作ってみた",
+                "Building a CI to Prevent Supply Chain Attacks on Go Packages",
+            ),
+            event: "Go Conference mini in Sendai 2026",
+            date: "2026-02-21",
+            speakerdeck_url: "https://speakerdeck.com/bengo4com/20260221-cloudsign-go-concerence-mini-2026-in-sendai",
+            embed_url: "https://speakerdeck.com/player/caad8d737da64cecacbeff26a5f0b343?title=false",
+            thumbnail_url: "https://files.speakerdeck.com/presentations/caad8d737da64cecacbeff26a5f0b343/slide_0.jpg",
+            description: l.pick(
+                "静的解析ツール capslock と Claude Code Action を組み合わせて、Go パッケージのサプライチェーン攻撃対策を自動化する方法について発表しました。",
+                "Presented on automating Go package supply chain attack prevention using capslock and Claude Code Action.",
+            ),
+        },
+        Talk {
+            title: "Understanding Go GC",
+            event: "COEFL Go-JP #2",
+            date: "2025-08-22",
+            speakerdeck_url: "https://speakerdeck.com/bengo4com/20250822-cloudsign-coefl-go-jp2-tsutsui",
+            embed_url: "https://speakerdeck.com/player/41bd3405621a4598963d5753725494d0?title=false",
+            thumbnail_url: "https://files.speakerdeck.com/presentations/41bd3405621a4598963d5753725494d0/slide_0.jpg",
+            description: l.pick(
+                "Go におけるガベージコレクターの挙動やアルゴリズムに関して発表しました。",
+                "Presented on Go garbage collector behavior and algorithms.",
+            ),
+        },
+    ]
+}

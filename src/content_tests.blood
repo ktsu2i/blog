@@ -1,0 +1,84 @@
+/// Tests for posts, dates, paths and feeds.
+namespace blog
+
+priv fn sample(extra: str) -> str { "---\ntitle: \"T\"\ndate: \"2026-03-01\"\n$extra---\n\nHello **world** `code`\n\n```js\nhidden\n```\n" }
+
+priv fn failure(name: str, src: str) -> str {
+    try { let _ = parse_post(name, src)?; "" } catch { ContentError { message, .. } => message }
+}
+
+test "frontmatter is parsed and the body becomes the description" {
+    let p = parse_post("20260301-my-post.md", sample(""))?
+    assert p.slug == "my-post"
+    assert p.title == "T"
+    assert p.og_title == "T"
+    assert p.date == "2026-03-01"
+    assert !p.draft
+    assert p.description == "Hello world code"
+    let q = parse_post("20260301-x.md", sample("ogTitle: \"A\\nB\"\ndescription: D\ndraft: true\n"))?
+    assert q.og_title == "A\nB"
+    assert q.description == "D"
+    assert q.draft
+}
+
+test "mistakes in a post are reported" {
+    assert failure("my-post.md", sample("")).contains("YYYYMMDD-slug.md")
+    assert failure("20260301-x.md", sample("ogtitle: x\n")).contains("ogtitle")
+    assert failure("20260301-x.md", sample("draft: maybe\n")).contains("draft")
+    assert failure("20260301-x.md", "---\ntitle: T\ndate: 2026-13-01\n---\n").contains("date")
+    assert failure("20260301-x.md", "---\ndate: 2026-01-01\n---\n").contains("title")
+    assert failure("20260301-x.md", "no frontmatter").contains("frontmatter")
+}
+
+test "every post exists in both languages with the same draft state" {
+    provide { std.sys.Host } { check_parity(load_posts(.Ja, true)?, load_posts(.En, true)?)? }
+}
+
+test "drafts are left out unless asked for" {
+    provide { std.sys.Host } {
+        for p in load_posts(.Ja, false)? { assert !p.draft }
+        assert load_posts(.Ja, true)?.len() > load_posts(.Ja, false)?.len()
+    }
+}
+
+test "the feed is newest first across sources" {
+    let feed = merge_feed([], [])?
+    assert feed.len() == zenn_posts().len() + external_posts().len()
+    for i in 1..feed.len() { assert parse_date(feed[i - 1].date)? >= parse_date(feed[i].date)? }
+}
+
+test "dates are shown in JST" {
+    assert format_date("2026-02-24T23:00:00Z", .Ja)? == "2026年2月25日"
+    assert format_date("2026-02-24T23:00:00Z", .En)? == "Feb 25, 2026"
+    assert date_attr("2026-02-24T14:59:59Z")? == "2026-02-24"
+    assert date_attr("2026-03-01")? == "2026-03-01"
+}
+
+test "elapsed months count both ends and turn over in JST" {
+    assert format_months_since("2025-04", std.time.parse_rfc3339("2026-12-31T14:59:59Z")?, .Ja)? == "1年9ヶ月"
+    assert format_months_since("2025-04", std.time.parse_rfc3339("2026-12-31T15:00:00Z")?, .Ja)? == "1年10ヶ月"
+    assert format_months_since("2025-04", std.time.parse_rfc3339("2025-04-10T00:00:00Z")?, .En)? == "1 month"
+    assert format_months_since("2025-04", std.time.parse_rfc3339("2026-03-10T00:00:00Z")?, .En)? == "1 year"
+    assert format_months_since("2025-04", std.time.parse_rfc3339("2027-05-10T00:00:00Z")?, .En)? == "2 years 2 months"
+}
+
+test "paths switch between locales" {
+    assert Locale.Ja.path("/blog/") == "/blog/"
+    assert Locale.En.path("/blog/") == "/en/blog/"
+    assert alternate_path("/en/blog/", .Ja) == "/blog/"
+    assert alternate_path("/en/", .Ja) == "/"
+    assert alternate_path("/", .En) == "/en/"
+}
+
+test "RSS escapes text and uses absolute links" {
+    let post = Post { source: .Blog, title: "A & <B>", date: "2026-03-01", description: "d", url: "/blog/a/" }
+    let out = rss_feed(.Ja, [post])?
+    assert out.contains("<title>A &amp; &lt;B&gt;</title>")
+    assert out.contains("<link>https://ktsu2i.dev/blog/a/</link>")
+    assert out.contains("<pubDate>Sun, 01 Mar 2026 00:00:00 GMT</pubDate>")
+}
+
+test "transparent images are not encoded as JPEG" {
+    let clear = image.Image { w: 1, h: 1, pixels: [255, 0, 0, 0] }
+    assert encode_image(clear)?.0 == "webp"
+}

@@ -1,0 +1,193 @@
+/// UI strings and locale-aware paths.
+namespace blog
+
+@derive(Copy, Eq, Show)
+pub enum Locale {
+    Ja
+    En
+}
+
+pub const LOCALES: [Locale; 2] = [.Ja, .En]
+
+pub fn Locale.code(l: Locale) -> str {
+    match l {
+        .Ja => "ja",
+        .En => "en",
+    }
+}
+
+pub fn Locale.other(l: Locale) -> Locale {
+    match l {
+        .Ja => .En,
+        .En => .Ja,
+    }
+}
+
+/// Picks between inline translations, for content that isn't a UI string.
+pub fn Locale.pick(l: Locale, ja: str, en: str) -> str {
+    match l {
+        .Ja => ja.clone(),
+        .En => en.clone(),
+    }
+}
+
+/// Japanese is the default locale and has no prefix.
+pub fn Locale.path(l: Locale, path: str) -> str {
+    match l {
+        .Ja => path.clone(),
+        .En => "/en$path",
+    }
+}
+
+/// The same page in `target`.
+pub fn alternate_path(path: str, target: Locale) -> str {
+    let bare = if path.starts_with("/en/") { path[3..path.len()].clone() } else { path.clone() }
+    target.path(bare)
+}
+
+pub struct Strings {
+    pub nav_home: str
+    pub nav_blog: str
+    pub nav_talks: str
+    pub nav_about: str
+    pub nav_menu: str
+    pub nav_close: str
+    pub nav_dark_mode: str
+
+    pub language_code: str
+    pub language_name: str
+
+    pub home_subtitle: str
+    pub home_cta_blog: str
+    pub home_cta_about: str
+    pub home_latest_posts: str
+    pub home_view_all: str
+
+    pub blog_title: str
+    pub blog_description: str
+    pub blog_filter_all: str
+    pub blog_filter_label: str
+    pub blog_japanese_only: str
+
+    pub post_nav_label: str
+    pub post_newer: str
+    pub post_older: str
+    pub post_back_to_blog: str
+
+    pub about_title: str
+    pub about_description: str
+    pub about_bio: str
+    pub about_career: str
+    pub about_type_work: str
+    pub about_type_internship: str
+    pub about_type_education: str
+
+    pub talks_title: str
+    pub talks_description: str
+    pub talks_view_on_speaker_deck: str
+    pub talks_play_slides: str
+
+    pub not_found_message: str
+    pub not_found_back_home: str
+
+    pub profile_name: str
+    pub profile_alt_name: str
+
+    pub common_site_name: str
+    pub common_default_title: str
+    pub common_site_description: str
+    pub common_opens_in_new_tab: str
+}
+
+pub fn Locale.strings(l: Locale) -> Strings {
+    match l {
+        .Ja => Strings {
+            nav_home: "Home",
+            nav_blog: "Blog",
+            nav_talks: "Talks",
+            nav_about: "About",
+            nav_menu: "メニュー",
+            nav_close: "閉じる",
+            nav_dark_mode: "ダークモード",
+            language_code: "JA",
+            language_name: "日本語",
+            home_subtitle: "ソフトウェアエンジニアです。\nGo や TypeScript、AI 活用など、技術のことや登壇のことを書いています。",
+            home_cta_blog: "ブログを見る",
+            home_cta_about: "About",
+            home_latest_posts: "最新の投稿",
+            home_view_all: "全記事を見る",
+            blog_title: "Blog",
+            blog_description: "本サイトの記事と外部記事をまとめて表示しています。",
+            blog_filter_all: "All",
+            blog_filter_label: "記事のソースで絞り込む",
+            blog_japanese_only: "日本語のみ",
+            post_nav_label: "前後の記事",
+            post_newer: "次の記事",
+            post_older: "前の記事",
+            post_back_to_blog: "ブログ一覧に戻る",
+            about_title: "About",
+            about_description: "自己紹介",
+            about_bio: "ソフトウェアエンジニア / Go / 🍣",
+            about_career: "Career",
+            about_type_work: "正社員",
+            about_type_internship: "インターン",
+            about_type_education: "学歴",
+            talks_title: "Talks",
+            talks_description: "カンファレンスやイベントでの登壇・発表一覧です。",
+            talks_view_on_speaker_deck: "Speaker Deck で見る",
+            talks_play_slides: "スライドを表示",
+            not_found_message: "お探しのページは見つかりませんでした",
+            not_found_back_home: "ホームに戻る",
+            profile_name: "筒井 海人",
+            profile_alt_name: "Kaito Tsutsui",
+            common_site_name: "ktsu2i.dev",
+            common_default_title: "ktsu2i.dev | 筒井海人のブログ",
+            common_site_description: "筒井海人の個人ブログ。ソフトウェアエンジニアリングに関する技術記事や登壇情報を掲載しています。",
+            common_opens_in_new_tab: "（新しいタブで開く）",
+        },
+        .En => Strings {
+            nav_home: "Home",
+            nav_blog: "Blog",
+            nav_talks: "Talks",
+            nav_about: "About",
+            nav_menu: "Menu",
+            nav_close: "Close",
+            nav_dark_mode: "Dark mode",
+            language_code: "EN",
+            language_name: "English",
+            home_subtitle: "Software engineer.\nWriting about Go, TypeScript, working with AI, and the talks I give.",
+            home_cta_blog: "Read Blog",
+            home_cta_about: "About",
+            home_latest_posts: "Latest Posts",
+            home_view_all: "View all posts",
+            blog_title: "Blog",
+            blog_description: "Posts from this site and external sources in one place.",
+            blog_filter_all: "All",
+            blog_filter_label: "Filter posts by source",
+            blog_japanese_only: "Japanese only",
+            post_nav_label: "Adjacent posts",
+            post_newer: "Newer post",
+            post_older: "Older post",
+            post_back_to_blog: "Back to Blog",
+            about_title: "About",
+            about_description: "About me",
+            about_bio: "Software Engineer / Gopher / 🍣",
+            about_career: "Career",
+            about_type_work: "Full-time",
+            about_type_internship: "Internship",
+            about_type_education: "Education",
+            talks_title: "Talks",
+            talks_description: "Conference and meetup presentations.",
+            talks_view_on_speaker_deck: "View on Speaker Deck",
+            talks_play_slides: "Show slides",
+            not_found_message: "The page you're looking for doesn't exist",
+            not_found_back_home: "Back to Home",
+            profile_name: "Kaito Tsutsui",
+            profile_alt_name: "",
+            common_site_name: "ktsu2i.dev",
+            common_default_title: "ktsu2i.dev | Kaito Tsutsui's Blog",
+            common_site_description: "Personal blog of Kaito Tsutsui, a software engineer. Articles and talks about software engineering.",
+            common_opens_in_new_tab: "(opens in a new tab)",
+        },
+    }
+}

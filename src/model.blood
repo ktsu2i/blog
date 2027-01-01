@@ -1,0 +1,61 @@
+/// Types shared by every content source and page.
+namespace blog
+
+pub const SITE_URL: str = "https://ktsu2i.dev"
+
+@derive(Copy, Eq, Show)
+pub enum Source {
+    Blog
+    Zenn
+    External
+}
+
+/// Doubles as the badge text and the data-source value the filter script reads.
+pub fn Source.label(s: Source) -> str {
+    match s {
+        .Blog => "Blog",
+        .Zenn => "Zenn",
+        .External => "External",
+    }
+}
+
+/// A post from any source. `url` is a site path for local posts.
+@derive(Eq, Show)
+pub struct Post {
+    pub source: Source
+    pub title: str
+    /// ISO 8601; a bare date means midnight UTC.
+    pub date: str
+    pub description: str
+    pub url: str
+    pub og_image: Option<str> = .None
+}
+
+pub struct Talk {
+    pub title: str
+    pub event: str
+    pub date: str
+    pub speakerdeck_url: str
+    pub embed_url: str
+    pub thumbnail_url: str
+    pub description: str
+}
+
+@derive(Copy, Eq, Show)
+pub enum CareerKind {
+    Work
+    Internship
+    Education
+}
+
+pub struct CareerEntry {
+    pub kind: CareerKind
+    /// Role, or the university for education.
+    pub heading: str
+    /// Company, or the major for education.
+    pub subheading: str
+    pub period: str
+    pub tags: Vec<str> = []
+    /// YYYY-MM, ongoing entries only.
+    pub current_since: Option<str> = .None
+}

@@ -1,0 +1,306 @@
+/// Markdown to HTML. Pure: link cards and embeds are fetched beforehand and passed in.
+///
+/// The `md` package renders GFM; one pass over its output then adds heading ids, highlighting,
+/// diagrams, link attributes, cards and embeds.
+namespace blog
+
+@derive(Eq, Show)
+pub struct DiagramError {
+    pub message: str
+}
+
+/// Unsupported or malformed diagrams fail unless `lenient_diagrams`, which shows their source.
+pub fn render_markdown(
+    src: str,
+    embeds: Map<str, html.Html>,
+    lenient_diagrams: bool,
+) -> html.Html fails { DiagramError } {
+    let notes = extract_footnotes(src)
+    let body = decorate(gfm_to_html(notes.body), embeds, lenient_diagrams)?
+    html.Html.raw_trusted("$body${footnote_section(notes)}")
+}
+
+/// Bare URLs that stand alone in a paragraph, in order.
+pub fn standalone_urls(src: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for line in std.text.lines(gfm_to_html(extract_footnotes(src).body)) {
+        if standalone_link(line) is .Some(url) { out.push(url) }
+    }
+    out
+}
+
+/// Posts are our own files, so raw HTML passes through.
+priv fn gfm_to_html(src: str) -> str {
+    let options = md.Options.gfm()
+    options.unsafe_html = true
+    md.to_html_with(src, options)
+}
+
+/// `<p><a href="U">U</a></p>`
+priv fn standalone_link(line: str) -> Option<str> {
+    let open = "<p><a href=\""
+    if !line.starts_with(open) || !line.ends_with("</a></p>") { return .None }
+    let end = std.text.find_from(line, "\">", open.len()) ?? return .None
+    let href = line[open.len()..end].clone()
+    if !href.starts_with("http") || line[end + 2..line.len() - 8] != href { return .None }
+    .Some(html.decode_entities(href))
+}
+
+priv fn decorate(src: str, embeds: Map<str, html.Html>, lenient: bool) -> str fails { DiagramError } {
+    let out = ""
+    let slugs: Map<str, u64> = Map.new()
+    let at: u64 = 0
+    while at < src.len() {
+        let lt = std.text.find_from(src, "<", at) ?? src.len()
+        out.push(src[at..lt])
+        if lt == src.len() { break }
+        at = lt
+        if src.matches_at(at, "<pre><code") {
+            let body_start = (std.text.find_from(src, ">", at + 6) ?? src.len() - 1) + 1
+            let end = std.text.find_from(src, "</code></pre>", body_start) ?? src.len()
+            let code = html.decode_entities(src[body_start..end].clone())
+            out.push(code_block(code_language(src[at..body_start].clone()), code, lenient)?)
+            at = if end == src.len() { end } else { end + 13 }
+            continue
+        }
+        if src.matches_at(at, "<p><a href=\"") {
+            let end = std.text.find_from(src, "\n", at) ?? src.len()
+            if standalone_link(src[at..end].clone()) is .Some(url) {
+                if embeds.get_view(url) is .Some(embed) {
+                    out.push(embed.as_str())
+                    at = end
+                    continue
+                }
+            }
+        }
+        let tag_end = (std.text.find_from(src, ">", at) ?? src.len() - 1) + 1
+        let tag = src[at..tag_end].clone()
+        if is_plain_heading(tag) {
+            let close = "</${tag[1..3]}>"
+            let end = std.text.find_from(src, close, tag_end) ?? src.len()
+            let slug = unique_slug(mut slugs, slugify(plain_text(src[tag_end..end].clone())))
+            out.push("<${tag[1..3]} id=\"${html.escape_attr(slug)}\">")
+        } else if tag.starts_with("<a href=\"http") && tag.ends_with("\">") {
+            out.push("${tag[0..tag.len() - 1]} rel=\"noopener noreferrer\" target=\"_blank\">")
+        } else if tag.starts_with("<th align=") || tag.starts_with("<td align=") {
+            // Presentation attributes lose to the prose styles.
+            out.push("${tag.replace("align=\"", "style=\"text-align:")}")
+        } else {
+            out.push(tag)
+        }
+        at = tag_end
+    }
+    out
+}
+
+priv fn is_plain_heading(tag: str) -> bool {
+    tag.len() == 4 && tag.starts_with("<h") && tag.byte(2) >= '1' && tag.byte(2) <= '6'
+}
+
+priv fn plain_text(fragment: str) -> str {
+    let out = ""
+    let in_tag = false
+    for c in std.text.chars(fragment) {
+        if c == '<' { in_tag = true }
+        if !in_tag { out.push_char(c) }
+        if c == '>' { in_tag = false }
+    }
+    html.decode_entities(out)
+}
+
+/// GitHub's heading anchors: letters and digits of any script, `-` and `_`; spaces become `-`.
+pub fn slugify(text: str) -> str {
+    let out = ""
+    for c in std.text.chars(std.text.lower(text)) {
+        if c == ' ' {
+            out.push("-")
+        } else if c == '-' || c == '_' || std.text.is_alphanumeric(c) {
+            out.push_char(c)
+        }
+    }
+    out
+}
+
+priv fn unique_slug(mut seen: Map<str, u64>, slug: str) -> str {
+    let count = seen.get_cloned(slug) ?? 0
+    seen.insert(slug.clone(), count + 1)
+    if count == 0 { slug.clone() } else { "$slug-$count" }
+}
+
+// --- Code blocks
+
+priv fn code_language(tag: str) -> str {
+    let start = (std.text.find(tag, "language-") ?? return "plaintext") + 9
+    let end = std.text.find_from(tag, "\"", start) ?? tag.len()
+    tag[start..end].clone()
+}
+
+priv fn code_block(language: str, code: str, lenient: bool) -> str fails { DiagramError } {
+    if language != "mermaid" { return highlight(language, code) }
+    let svg = diagram(code) catch {
+        DiagramError { message } => {
+            if !lenient { fail DiagramError { message } }
+            return highlight("plaintext", code)
+        }
+    }
+    "<figure class=\"mermaid\">$svg</figure>"
+}
+
+/// GitHub Dark.
+priv fn tone_color(tone: syntax.Tone) -> str {
+    match tone {
+        .Keyword | .Operator => "#F97583",
+        .StringLit => "#9ECBFF",
+        .Comment => "#99A0A6",
+        .Number | .Constant | .Property => "#79B8FF",
+        .Type | .Function => "#B392F0",
+        .Parameter | .Variable => "#FFAB70",
+        .Addition => "#85E89D",
+        .Deletion => "#FDAEB7",
+        .Info => "#79B8FF",
+        .Plain | .Space | .Punctuation => "#E1E4E8",
+    }
+}
+
+priv fn highlight(language: str, code: str) -> str {
+    let lexer = syntax.start(language)
+    let spans: Vec<syntax.Span> = []
+    let lines: Vec<str> = []
+    for line in std.text.lines(code) {
+        syntax.lex_line(mut lexer, line, mut spans)
+        let out = "<span class=\"line\">"
+        for s in spans {
+            let text = html.escape_text(line[s.start..s.end].clone())
+            if s.tone is .Space {
+                out.push(text)
+            } else {
+                out.push("<span style=\"color:${tone_color(s.tone)}\">$text</span>")
+            }
+        }
+        out.push("</span>")
+        lines.push(out)
+    }
+    let open = "<pre class=\"astro-code github-dark\" style=\"background-color:#24292e;color:#e1e4e8;overflow-x:auto\" tabindex=\"0\" data-language=\"${html.escape_attr(language)}\"><code>"
+    "$open${std.text.join(lines, "\n")}</code></pre>"
+}
+
+// --- Diagrams
+
+/// Placeholder colours the renderer writes as hex, and the CSS variables that replace them.
+priv const DIAGRAM_COLORS: [(u32, str, str); 5] = [
+    (0x010203ff, "#010203", "var(--foreground)"),
+    (0x020304ff, "#020304", "var(--muted-foreground)"),
+    (0x030405ff, "#030405", "var(--background)"),
+    (0x040506ff, "#040506", "var(--card)"),
+    (0x050607ff, "#050607", "var(--prose-accent)"),
+]
+
+priv fn diagram(src: str) -> str fails { DiagramError } {
+    let c: fn(u64) -> color.Rgba = { i => color.from_rgba_u32(DIAGRAM_COLORS[i].0) }
+    let style = mermaid.Style {
+        text: c(0),
+        muted: c(1),
+        surface: c(2),
+        surface_border: c(1),
+        node_fill: c(3),
+        node_border: c(4),
+        line: c(1),
+        cluster_fill: c(2),
+        cluster_border: c(1),
+        label_bg: c(2),
+        font_pt: 14.0,
+        edge_font_pt: 12.0,
+    }
+    let svg = mermaid.render_svg_bare(src, style) catch {
+        mermaid.Error.Empty => fail DiagramError { message: "empty diagram" }
+        mermaid.Error.UnsupportedDiagram { header, line, .. } => fail DiagramError {
+            message: "line $line: unsupported diagram '$header'",
+        }
+        mermaid.Error.Syntax { line, message, .. } => fail DiagramError { message: "line $line: $message" }
+        mermaid.Error.LimitExceeded { line, .. } => fail DiagramError { message: "line $line: diagram too large" }
+    }
+    for entry in DIAGRAM_COLORS { svg = svg.replace(entry.1, entry.2) }
+    std.text.trim(svg)
+}
+
+// --- Footnotes: `[^id]` references with single-paragraph `[^id]: text` definitions.
+
+priv struct Footnotes {
+    body: str
+    /// Definitions in order of first reference.
+    texts: Vec<str>
+}
+
+priv fn extract_footnotes(src: str) -> Footnotes {
+    let definitions: Map<str, str> = Map.new()
+    let kept: Vec<str> = []
+    let fenced = false
+    for line in std.text.lines(src) {
+        if line.starts_with("```") { fenced = !fenced }
+        if !fenced && line.starts_with("[^") {
+            let close = std.text.find(line, "]: ") ?? 0
+            if close > 2 {
+                definitions.insert(line[2..close].clone(), std.text.trim(line[close + 3..line.len()].clone()))
+                continue
+            }
+        }
+        kept.push(line.clone())
+    }
+    if definitions.is_empty() { return Footnotes { body: src.clone(), texts: [] } }
+
+    let ids: Vec<str> = []
+    let texts: Vec<str> = []
+    fenced = false
+    for i in 0..kept.len() {
+        if kept[i].starts_with("```") { fenced = !fenced }
+        if !fenced { kept[i] = link_references(kept[i].clone(), definitions, mut ids, mut texts) }
+    }
+    Footnotes { body: std.text.join(kept, "\n"), texts }
+}
+
+priv fn link_references(line: str, definitions: Map<str, str>, mut ids: Vec<str>, mut texts: Vec<str>) -> str {
+    let out = ""
+    let at: u64 = 0
+    let in_code = false
+    while at < line.len() {
+        if line.byte(at) == '`' { in_code = !in_code }
+        if !in_code && line.matches_at(at, "[^") {
+            let close = std.text.find_from(line, "]", at) ?? 0
+            if close > at {
+                let id = line[at + 2..close].clone()
+                if definitions.get_cloned(id) is .Some(text) {
+                    let n = ids.len() + 1
+                    for i in 0..ids.len() {
+                        if ids[i] == id { n = i + 1 }
+                    }
+                    let first = n > ids.len()
+                    if first {
+                        ids.push(id)
+                        texts.push(text)
+                    }
+                    let anchor = if first { " id=\"user-content-fnref-$n\"" } else { "" }
+                    out.push("<sup><a href=\"#user-content-fn-$n\"$anchor data-footnote-ref aria-describedby=\"footnote-label\">$n</a></sup>")
+                    at = close + 1
+                    continue
+                }
+            }
+        }
+        let next = at + std.text.decode_char(line, at).len
+        out.push(line[at..next])
+        at = next
+    }
+    out
+}
+
+priv fn footnote_section(notes: Footnotes) -> str {
+    if notes.texts.is_empty() { return "" }
+    let out = "<section data-footnotes class=\"footnotes\"><h2 class=\"sr-only\" id=\"footnote-label\">Footnotes</h2>\n<ol>\n"
+    for i in 0..notes.texts.len() {
+        let n = i + 1
+        let text = std.text.trim(gfm_to_html(notes.texts[i]))
+        let inner = std.text.strip_suffix(text, "</p>") ?? text.clone()
+        out.push("<li id=\"user-content-fn-$n\">\n$inner <a href=\"#user-content-fnref-$n\" data-footnote-backref aria-label=\"Back to reference $n\" class=\"data-footnote-backref\">↩</a></p>\n</li>\n")
+    }
+    out.push("</ol>\n</section>")
+    out
+}

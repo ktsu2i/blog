@@ -1,0 +1,74 @@
+/// Tests for the Markdown pipeline.
+namespace blog
+
+priv fn render_plain(src: str) -> str fails { DiagramError } {
+    render_markdown(src, Map.new(), false)?.into_str()
+}
+
+test "headings get GitHub-style ids" {
+    assert slugify("段落とインラインテキスト (Paragraph & Inline)") == "段落とインラインテキスト-paragraph--inline"
+    assert slugify("H2 見出しのスタイル") == "h2-見出しのスタイル"
+    assert slugify("JSX / React") == "jsx--react"
+    let out = render_plain("## Same `code` title\n\n## Same `code` title\n")?
+    assert out.contains("<h2 id=\"same-code-title\">")
+    assert out.contains("<h2 id=\"same-code-title-1\">")
+}
+
+test "only external links open in a new tab" {
+    let out = render_plain("[in](/about/) and [out](https://example.com)")?
+    assert out.contains("<a href=\"/about/\">in</a>")
+    assert out.contains("<a href=\"https://example.com\" rel=\"noopener noreferrer\" target=\"_blank\">out</a>")
+}
+
+test "bare URLs are found and replaced only when they stand alone" {
+    let src = "https://a.example/?x=1&y=2\n\ntext https://b.example\n\n[label](https://c.example)\n"
+    assert standalone_urls(src) == ["https://a.example/?x=1&y=2"]
+    let embeds: Map<str, html.Html> = Map.new()
+    embeds.insert("https://a.example/?x=1&y=2", html.Html.raw_trusted("<div>card</div>"))
+    let out = render_markdown(src, embeds, false)?.into_str()
+    assert out.contains("<div>card</div>")
+    assert !out.contains(">https://a.example")
+}
+
+test "code keeps its text and is escaped" {
+    let out = render_plain("```typescript\nconst a = \"<b>\";\n\nlet c;\n```\n")?
+    assert out.contains("data-language=\"typescript\"")
+    assert out.contains("&lt;b&gt;")
+    assert !out.contains("<b>")
+    assert plain_text(out).contains("const a = \"<b>\";\n\nlet c;")
+}
+
+test "headings inside code are left alone" {
+    let out = render_plain("```html\n<h2>x</h2>\n[^1]\n```\n\n[^1]: note\n")?
+    assert !out.contains("id=\"x\"")
+    assert plain_text(out).contains("[^1]")
+}
+
+test "diagrams use the site's colours" {
+    let out = render_plain("```mermaid\ngraph LR\n  A[記事] --> B{レビュー}\n```\n")?
+    assert out.contains("<figure class=\"mermaid\"><svg")
+    assert out.contains("var(--foreground)")
+    for entry in DIAGRAM_COLORS { assert !out.contains(entry.1) }
+}
+
+test "unsupported diagrams fail, or show their source when lenient" {
+    let src = "```mermaid\nerDiagram\n  A ||--o{ B : has\n```\n"
+    let strict = render_markdown(src, Map.new(), false) catch { DiagramError { .. } => html.Html.empty() }
+    assert strict.is_empty()
+    let out = render_markdown(src, Map.new(), true)?.into_str()
+    assert plain_text(out).contains("erDiagram")
+}
+
+test "footnotes are numbered by first reference and link back" {
+    let out = render_plain("one[^b] two[^a] again[^b] `[^a]`\n\n[^a]: first\n\n[^b]: **second**\n")?
+    assert out.contains("one<sup><a href=\"#user-content-fn-1\" id=\"user-content-fnref-1\"")
+    assert out.contains("two<sup><a href=\"#user-content-fn-2\"")
+    assert out.contains("<li id=\"user-content-fn-1\">\n<p><strong>second</strong> <a href=\"#user-content-fnref-1\"")
+    assert out.contains("<code>[^a]</code>")
+}
+
+test "table alignment survives the prose styles" {
+    let out = render_plain("| a | b |\n| :- | -: |\n| 1 | 2 |\n")?
+    assert out.contains("<th style=\"text-align:left\">")
+    assert out.contains("<td style=\"text-align:right\">")
+}

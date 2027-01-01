@@ -1,24 +1,23 @@
 # AGENTS.md
 
-ktsu2i.dev — Kaito Tsutsui's personal blog and portfolio (https://ktsu2i.dev). It merges posts from three sources (local MDX, Zenn, Bengo4) into one feed.
+ktsu2i.dev — Kaito Tsutsui's personal blog and portfolio (https://ktsu2i.dev). It merges posts from three sources (local Markdown, Zenn, Bengo4) into one feed.
 
-Stack: Astro 7 + React 19, Tailwind CSS v4 + shadcn/ui, pnpm, mise + hk for tools and git hooks, served by nginx on the homelab Kubernetes cluster (see [Container image](#container-image)).
+Stack: a static site generator written in [Blood](https://github.com/anomalyco/blood), plain CSS and browser JS, mise + hk for tools and git hooks, served by nginx on the homelab Kubernetes cluster (see [Container image](#container-image)). Node and pnpm are only used for the browser tests and for linting and formatting non-Blood files.
 
 ## Commands
 
 ```bash
-mise install           # Once per clone: install Node and the CLI tools in mise.toml, and the hk pre-commit hook
-pnpm dev               # Dev server on port 3000
-pnpm build             # Build; the prebuild hook fetches Bengo4 posts first (CI skips it and runs `astro build`)
-pnpm preview           # Serve the build output
-pnpm fetch:bengo4      # Fetch Bengo4 posts manually
-pnpm test              # Vitest
-pnpm test:coverage     # 100% coverage required on src/**/*.{ts,tsx}, excluding components/ui
-pnpm lint              # Oxlint (type-aware)
-pnpm typecheck         # astro check, covers .astro files
-pnpm format            # Oxfmt; .astro files go through Prettier since Oxfmt does not support them
+mise install           # Once per clone: install Blood, Node and the CLI tools in mise.toml, and the hk pre-commit hook
+pnpm install           # Once per clone: install the browser test and formatting tools
+mise run dev           # Build with drafts into .cache/dev and serve on port 3000; no live reload, rerun after a change
+mise run build         # Build the site into dist/
+mise run serve         # Serve dist/ on port 4321
+mise run fetch:bengo4  # Fetch Bengo4 posts (the build does not do this)
+mise run test          # Blood tests
+mise run lint          # blood check (types) and blood lint
+pnpm lint              # Oxlint (type-aware) for the browser JS and the Playwright specs
+pnpm format            # Oxfmt; does not cover .blood files
 pnpm format:check
-pnpm knip              # Unused files, exports and dependencies (config: knip.json)
 pnpm test:vrt          # Playwright VRT; needs Docker (browser runs in the official image)
 pnpm test:vrt:update   # Update baselines in tests/vrt/__screenshots__/
 pnpm test:a11y         # Playwright + axe-core, WCAG 2.2 AA, same Docker browser and 4 projects as VRT
@@ -28,17 +27,17 @@ arbitre                # Lint workflows: correctness, security and policy
 gh actions-lock --no-narrow  # Regenerate .github/workflows/actions.lock after changing an action SHA
 ```
 
-Before finishing a change, run `pnpm lint`, `pnpm typecheck`, `pnpm format:check`, `pnpm knip` and `pnpm test:coverage`; CI runs all of them. Run the Playwright suites too when UI changes.
+Before finishing a change, run `mise run lint`, `mise run test`, `pnpm lint` and `pnpm format:check`; CI runs all of them. Run the Playwright suites too when UI changes.
 
 ## Conventions
 
 - Code comments are in English and terse: one or two lines stating only the non-obvious constraint.
 - Commits and PR titles/bodies are in English and follow Conventional Commits. Use the `commit` and `create-pr` skills.
-- Tests sit next to the implementation as `*.test.ts(x)`. Tests for `src/pages/` go in `src/pages/__tests__/`, because Astro treats every other file there as a route (`_`-prefixed paths are ignored). Shared setup and mocks live in `tests/`, VRT in `tests/vrt/` and a11y tests in `tests/a11y/`.
+- Blood tests sit next to the implementation as `*_tests.blood`. VRT is in `tests/vrt/` and a11y tests in `tests/a11y/`.
 - Use the `.yaml` extension, never `.yml` (enforced by the `forbid_yml` hk step).
 - Dependencies are pinned to exact versions (`savePrefix: ""`). pnpm 11 ignores `.npmrc`, so pnpm settings go in `pnpm-workspace.yaml`.
-- Tools are managed by mise. Node is pinned in `.node-version` and pnpm by `packageManager`; hk, arbitre and shellcheck are pinned in `mise.toml` with checksums in `mise.lock`. After changing a version, run `mise lock --platform linux-x64,linux-arm64,macos-arm64,macos-x64`. CI installs the workflow linters with `jdx/mise-action`. mise 2026.12.3 or later is required.
-- Git hooks are managed by hk (`hk.pkl`) and installed by `mise install`. Pre-commit runs oxfmt, oxlint, Prettier and arbitre on staged files and stages the fixes. It does not run tests, typecheck or knip.
+- Tools are managed by mise. Node is pinned in `.node-version` and pnpm by `packageManager`; Blood, hk, arbitre and shellcheck are pinned in `mise.toml` with checksums in `mise.lock`. After changing a version, run `mise lock --platform linux-x64,linux-arm64,macos-arm64,macos-x64`. Blood has no macOS x64 build, so delete the `macos-x64` entry that this writes for it. CI installs the workflow linters with `jdx/mise-action`. mise 2026.12.3 or later is required.
+- Git hooks are managed by hk (`hk.pkl`) and installed by `mise install`. Pre-commit runs oxfmt, oxlint and arbitre on staged files and stages the fixes, and checks and lints the Blood package when a `.blood` file is staged. It does not run tests.
 
 ### GitHub Actions
 
@@ -48,52 +47,54 @@ Before finishing a change, run `pnpm lint`, `pnpm typecheck`, `pnpm format:check
 
 ## Architecture
 
-- **No client-side React.** ThemeToggle, PostFilter and MobileNav are Astro components with plain `<script>` tags; their logic lives in `src/lib/theme.ts`, `src/lib/post-filter.ts` and `src/lib/mobile-nav.ts`. React is only used for SSR of shadcn/ui components. Write new interactions in plain JS unless React is truly needed.
-- **MobileNav** is a native `<dialog>` opened with `showModal()`. The browser handles Esc and focus; background scroll is locked by `html:has(dialog:modal)` in `src/styles/globals.css`.
-- **Unified `Post` type** (`src/lib/types.ts`): every source maps to `Post`, and `listAllPosts()` in `src/lib/feed.ts` merges them newest first.
-- **Page bodies** live in `src/components/pages/`. Route files under `src/pages/` and `src/pages/en/` only render them with a locale.
-- **Markdown pipeline**: remark-gfm → remark-mermaid → remark-x-embed → remark-link-card-plus → rehype-slug. Syntax highlighting is Astro's built-in Shiki (github-dark).
-  - `src/lib/remark-mermaid.ts` renders ` ```mermaid ` blocks to inline SVG at build time with beautiful-mermaid. Colors use the site's CSS variables, so dark mode works. Only flowchart, state, sequence, class, ER and xychart are supported; anything else, or a syntax error, fails the build.
-  - `src/lib/remark-x-embed.ts` turns a standalone X post URL into an oEmbed embed and falls back to a link card on failure.
-- **OG images** are generated with Satori + Sharp in `src/pages/og/` (shared logic in `src/lib/og-route.ts`).
+- **Generator**: `src/main.blood` is the CLI and `src/build.blood` writes `dist/`. `mise run compile` builds it to `.cache/blog`. Dependencies are in `package.blood` and `package.lock`.
+- **Unified `Post` type** (`src/model.blood`): every source maps to `Post`, and `merge_feed()` in `src/content.blood` merges them newest first.
+- **Views** live in `src/views/`. Each page is a function that takes a locale and returns HTML.
+- **CSS** is `src/assets/site.css`. It started as the compiled Tailwind output and is now edited by hand: a utility class that is not in the file does nothing until you add it.
+- **Browser JS** is `src/assets/site.js` (theme toggle, post filter, mobile nav, talk slides), plus a small inline script that sets the theme before first paint.
+- **MobileNav** is a native `<dialog>` opened with `showModal()`. The browser handles Esc and focus; background scroll is locked by `html:has(dialog:modal)` in the CSS.
+- **Markdown** (`src/markdown.blood`): GFM, heading ids and syntax highlighting. CSS and Go have no highlighter yet and render as plain code.
+  - ` ```mermaid ` blocks become inline SVG at build time. Flowchart, state, sequence and class diagrams work; anything else fails the build of a published post, and shows its source in a draft.
+  - A URL alone in a paragraph becomes a link card, and an X post URL an oEmbed embed that falls back to a card (`src/web.blood`). Downloads are cached in `.cache/http`; delete it to refresh them.
+- **Images** are emitted as JPEG or lossless WebP, whichever is smaller, under `/assets/<name>.<hash>.<ext>`. There is no lossy WebP encoder.
+- **OG images** are drawn in `src/og.blood` with the fonts in `src/assets/og-fonts/`. They must be TrueType; CFF fonts do not load.
 - **RSS** (`feed.xml`) includes local posts only.
 
 ## Container image
 
 - https://ktsu2i.dev is served from the homelab Kubernetes cluster by an nginx image that contains `dist/`.
-- `.github/workflows/image.yaml` builds and smoke-tests it on PRs that touch the image files, and publishes `ghcr.io/ktsu2i/blog:<run number>-<commit SHA>` for amd64 and arm64 on every push to `main`. Flux in the homelab repository deploys the highest run number to staging, so keep this tag format. It runs `pnpm build`, so Bengo4 posts are included.
-- `deploy/nginx.conf` handles localized 404 pages, trailing-slash redirects and `Cache-Control`. To check a change: `pnpm build && docker build -t blog:test . && deploy/smoke-test.sh blog:test`.
+- `.github/workflows/image.yaml` builds and smoke-tests it on PRs that touch the image files, and publishes `ghcr.io/ktsu2i/blog:<run number>-<commit SHA>` for amd64 and arm64 on every push to `main`. Flux in the homelab repository deploys the highest run number to staging, so keep this tag format. It runs `mise run fetch:bengo4` before the build, so Bengo4 posts are included.
+- `deploy/nginx.conf` handles localized 404 pages, trailing-slash redirects and `Cache-Control`. To check a change: `mise run build && docker build -t blog:test . && deploy/smoke-test.sh blog:test`.
 
 ## Content sources
 
 ### Local posts
 
-- MDX files in `src/content/posts/ja/` and `src/content/posts/en/`, named `YYYYMMDD-slug.mdx`. The slug is the part after the date.
-- Every post must exist in both languages with the same file name and the same `draft` value, or `src/content/posts.test.ts` fails. Mark unfinished posts `draft: true` in both.
-- Frontmatter: `title` (required), `date` (required, `YYYY-MM-DD`), `description` (optional; generated from the body when missing or empty), `draft` (optional), `ogTitle` (optional). The schema is in `src/content.config.ts`.
+- Markdown files in `src/content/posts/ja/` and `src/content/posts/en/`, named `YYYYMMDD-slug.md`. The slug is the part after the date.
+- Every post must exist in both languages with the same file name and the same `draft` value, or the build fails. Mark unfinished posts `draft: true` in both.
+- Frontmatter: `title` (required), `date` (required, `YYYY-MM-DD`), `description` (optional; generated from the body when missing or empty), `draft` (optional), `ogTitle` (optional). Unknown keys fail the build. The parser is in `src/content.blood`.
 - OG images are served at `/og/[slug].png` and `/en/og/[slug].png`.
 
 ### Zenn posts
 
-Add entries to `src/data/zenn.ts` by hand with `source: POST_SOURCES.ZENN`.
+Add entries to `src/data/zenn.blood` by hand with `source: .Zenn`.
 
 ### External posts (Bengo4 and others)
 
-- `pnpm fetch:bengo4` reads https://creators.bengo4.com/feed, keeps posts by author `ktsu2i`, and writes `src/data/generated/bengo4.json` (gitignored).
-- Other external posts are added to `src/data/external.ts` by hand.
-- Both use `source: POST_SOURCES.EXTERNAL`.
+- `mise run fetch:bengo4` reads https://creators.bengo4.com/feed, keeps posts by author `ktsu2i`, and writes `src/data/generated/bengo4.json` (gitignored).
+- Other external posts are added to `src/data/external.blood` by hand.
+- Both use `source: .External`.
 
 ## i18n
 
 - Locales: `ja` (default, no prefix) and `en` (`/en/` prefix).
-- UI strings live in `src/i18n/ja.ts` and `src/i18n/en.ts`; never hardcode them in components. Add new keys to the `Translations` type in `src/i18n/config.ts` too.
-- Resolve strings in Astro and pass them to React components as props; do not pass translation tables.
-- Type locale props as `Locale`, not `string`.
+- UI strings live in `src/i18n.blood`; never hardcode them in views.
+- Type locale parameters as `Locale`, not `str`.
 
 ## Gotchas
 
-- **Trailing slashes**: `trailingSlash: "always"`. Every internal link must end with `/`, e.g. `getLocalePath("/blog/", locale)`. A missing slash causes a 301 redirect from nginx in production and a 404 in dev and preview.
-- **Dates** are formatted in JST via `formatDate` / `toDateAttr` in `src/lib/utils.ts`; do not format dates with the host time zone.
-- **Remote images**: PostCard and TalkCard use `<Image>` from `astro:assets`, which converts images to WebP at build time and serves them from this site. That only happens for allowed domains: `res.cloudinary.com`, `cdn.image.st-hatena.com`, `tech.pepabo.com` and `files.speakerdeck.com`. Add the domain in `astro.config.mjs` when an external post uses a new OG image host; otherwise the original is loaded from the remote host. Local `/og/*.png` images are endpoint output and are not converted.
+- **Trailing slashes**: `trailingSlash: "always"`. Every internal link must end with `/`, e.g. `l.path("/blog/")`. A missing slash causes a 301 redirect from nginx in production and a 308 in dev and serve.
+- **Dates** are formatted in JST via `format_date` / `date_attr` in `src/dates.blood`; do not format dates with the host time zone.
+- **Remote images**: the build downloads post and talk thumbnails from any host, resizes them and serves them from this site. Local `/og/*.png` images are used as they are.
 - **VRT** masks the home page post list, since it changes whenever a post is added.
 - **Lighthouse CI** requires 100 for accessibility and SEO, 95 for best practices, and fails on `resource-summary:*` budgets. Performance and Core Web Vitals only warn because they are noisy. Talk slides use a facade (thumbnail first, iframe on click) so the talks page fits the shared budget. Reports are saved as the `lighthouse-report` CI artifact.

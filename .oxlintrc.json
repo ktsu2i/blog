@@ -1,30 +1,11 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "unicorn", "oxc", "react", "jsx-a11y", "vitest"],
-  "jsPlugins": ["@shadcn/lint"],
+  "plugins": ["typescript", "unicorn", "oxc"],
   "categories": {
     "correctness": "error"
   },
-  "rules": {
-    "jsx-a11y/prefer-tag-over-role": "off",
-    "shadcn/no-restyle": "error",
-    "shadcn/no-raw-colors": "error",
-    "shadcn/no-arbitrary-values": "error",
-    "shadcn/no-inline-styles": "error",
-    "shadcn/no-unknown-classes": "error",
-    "shadcn/require-static-classes": "error"
+  "env": {
+    "browser": true
   },
-  "ignorePatterns": [".agents/", "src/components/ui/"],
-  "overrides": [
-    {
-      "files": ["**/*.test.{ts,tsx}", "tests/**"],
-      "rules": {
-        "typescript/unbound-method": "off",
-        "vitest/require-mock-type-parameters": "off",
-        "vitest/require-to-throw-message": "off",
-        "vitest/no-focused-tests": "error",
-        "vitest/no-disabled-tests": "error"
-      }
-    }
-  ]
+  "ignorePatterns": [".agents/"]
 }

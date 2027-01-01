@@ -6,6 +6,5 @@ Personal blog and portfolio site by Kaito Tsutsui.
 
 ## Tech Stack
 
-- [Astro](https://astro.build/) + [React](https://react.dev/)
-- [Tailwind CSS](https://tailwindcss.com/) + [shadcn/ui](https://ui.shadcn.com/)
+- [Blood](https://github.com/anomalyco/blood), which generates the static site
 - [nginx](https://nginx.org/) on a homelab [Kubernetes](https://kubernetes.io/) cluster

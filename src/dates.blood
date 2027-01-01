@@ -1,0 +1,65 @@
+/// Dates are always shown in JST, whatever the build machine's time zone is.
+namespace blog
+
+priv const JST_OFFSET_SECONDS: i64 = 32_400
+
+priv const MONTHS_EN: [str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+]
+
+/// Accepts `YYYY-MM-DD` (midnight UTC) or an RFC 3339 timestamp.
+pub fn parse_date(s: str) -> std.time.Timestamp fails { std.Malformed } {
+    if s.len() == 10 { std.time.parse_rfc3339("${s}T00:00:00Z")? } else { std.time.parse_rfc3339(s)? }
+}
+
+pub fn jst_date(t: std.time.Timestamp) -> std.time.Date {
+    std.time.at_offset(t, JST_OFFSET_SECONDS).date
+}
+
+/// "2026年2月25日" / "Feb 25, 2026"
+pub fn format_date(date: str, locale: Locale) -> str fails { std.Malformed } {
+    let d = jst_date(parse_date(date)?)
+    let month = d.month.to_u64()
+    let day = d.day.to_u64()
+    match locale {
+        .Ja => "${d.year}年${month}月${day}日",
+        .En => "${MONTHS_EN[month - 1]} $day, ${d.year}",
+    }
+}
+
+/// YYYY-MM-DD for `<time datetime>`.
+pub fn date_attr(date: str) -> str fails { std.Malformed } {
+    std.time.format_date(jst_date(parse_date(date)?))
+}
+
+/// Time since a YYYY-MM month, counting both end months: "1年9ヶ月" / "1 year 9 months".
+pub fn format_months_since(since: str, now: std.time.Timestamp, locale: Locale) -> str fails { std.Malformed } {
+    let start = std.time.at_offset(parse_date("$since-01")?, 0).date
+    let today = jst_date(now)
+    let total = (today.year.to_i64() - start.year.to_i64()) * 12 + today.month.to_i64() - start.month.to_i64() + 1
+    let years = total / 12
+    let months = total % 12
+    let parts: Vec<str> = []
+    match locale {
+        .Ja => {
+            if years > 0 { parts.push("${years}年") }
+            if months > 0 { parts.push("${months}ヶ月") }
+            std.text.join(parts, "")
+        }
+        .En => {
+            if years > 0 { parts.push(if years == 1 { "1 year" } else { "$years years" }) }
+            if months > 0 { parts.push(if months == 1 { "1 month" } else { "$months months" }) }
+            std.text.join(parts, " ")
+        }
+    }
+}
+
+pub fn sort_newest_first(mut posts: Vec<Post>) fails { std.Malformed } {
+    for p in posts { let _ = parse_date(p.date)? }
+    posts.sort_by { a, b => post_time(b).cmp(post_time(a)) }
+}
+
+// Dates are validated before sorting, so the fallback is never used.
+priv fn post_time(p: Post) -> std.time.Timestamp {
+    parse_date(p.date) catch { std.Malformed { .. } => std.time.Timestamp { ns: 0 } }
+}

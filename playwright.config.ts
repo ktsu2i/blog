@@ -35,9 +35,9 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: "astro build && astro preview --port 4321 --ignore-lock",
+      command: "mise run build && .cache/blog serve 4321",
       url: "http://localhost:4321",
-      // Always rebuild so a stale preview is never compared
+      // Always rebuild so a stale site is never compared
       timeout: 180_000,
     },
     {

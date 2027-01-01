@@ -1,0 +1,34 @@
+/// Tests for page metadata, feeds and embeds.
+namespace blog
+
+test "page metadata reads either attribute order and resolves URLs" {
+    let page = "<title>t</title><meta content='A &amp; B' property='og:title'><meta property=\"og:image\" content=\"/i.png\"><link rel=\"icon\" href=\"fav.svg\"><meta name=\"description\" content=\"d\">"
+    let info = page_info("https://a.example/x/y", page) ?? fail FetchError { url: "", message: "no info" }
+    assert info.title == "A & B"
+    assert info.description == "d"
+    assert info.image == .Some("https://a.example/i.png")
+    assert info.icon == "https://a.example/x/fav.svg"
+}
+
+test "pages without a title have no card" {
+    assert page_info("https://a.example/", "<p>hi</p>") is .None
+    assert (page_info("https://a.example/", "<title> only </title>") ?? fail FetchError { url: "", message: "" }).title == "only"
+}
+
+test "X posts are told apart from other X pages" {
+    assert is_x_post("https://x.com/ktsu2i/status/123?s=20")
+    assert is_x_post("https://twitter.com/ktsu2i/status/123")
+    assert !is_x_post("https://x.com/ktsu2i")
+    assert !is_x_post("https://x.com/ktsu2i/status/abc")
+    assert !is_x_post("https://example.com/ktsu2i/status/123")
+}
+
+test "Atom entries keep their own title, author and link" {
+    let feed = "<feed><title>Site</title><author><name>site</name></author><entry><title>A &amp; B</title><link href=\"https://a.example/1\"/><link rel=\"enclosure\" href=\"https://a.example/i.png\"/><published>2026-12-25T01:00:00+09:00</published><content type=\"html\">&lt;p&gt;hi&lt;/p&gt;</content><author><name>ktsu2i</name></author></entry></feed>"
+    let entries = parse_atom(feed)?
+    assert entries.len() == 1
+    assert entries[0].title == "A & B"
+    assert entries[0].author == "ktsu2i"
+    assert entries[0].url == "https://a.example/1"
+    assert entries[0].content == "<p>hi</p>"
+}

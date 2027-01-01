@@ -1,0 +1,283 @@
+/// Everything that talks to other sites: downloads, link cards, X embeds and the Bengo4 feed.
+namespace blog
+
+priv const CACHE_DIR: str = ".cache/http"
+priv const MAX_DOWNLOAD_BYTES: u64 = 20_000_000
+
+pub struct FetchError {
+    pub url: str
+    pub message: str
+}
+
+pub fn fetch(url: str) -> Vec<u8> needs { http.Client } fails { FetchError } {
+    let req = http.ClientRequest.get(url)
+        .with_max_response_bytes(MAX_DOWNLOAD_BYTES)
+        .with_header("User-Agent", "Mozilla/5.0 (compatible; static-site-build)") catch {
+        _ => fail FetchError { url: url.clone(), message: "invalid request" }
+    }
+    let res = http.execute_with_redirects(req, http.RedirectConfig {}) catch {
+        http.ClientError.Request { kind, .. } => fail FetchError { url: url.clone(), message: "$kind" }
+        http.ClientError.Response { status, .. } => fail FetchError { url: url.clone(), message: "status $status" }
+    }
+    if !res.is_ok() { fail FetchError { url: url.clone(), message: "status ${res.status}" } }
+    res.bytes().to_vec()
+}
+
+/// Downloads are kept until `.cache` is deleted.
+pub fn fetch_cached(url: str) -> Vec<u8>
+    needs { http.Client, std.sys.Fs } fails { FetchError, std.sys.IoError }
+{
+    let path = "$CACHE_DIR/${short_hash(url, 32)}"
+    if std.sys.Fs.exists(path)? { return std.sys.Fs.read(path)? }
+    let bytes = fetch(url)?
+    std.sys.Fs.make_dir_all(CACHE_DIR)?
+    std.sys.Fs.write_atomic(path, bytes.view_of())?
+    bytes
+}
+
+pub fn short_hash(bytes: [u8], digits: u64) -> str {
+    std.enc.hex_32(std.hash.blake3(bytes))[0..digits].clone()
+}
+
+// --- Page metadata
+
+/// The value of `name` in a start tag, entity-decoded.
+priv fn tag_attr(tag: str, name: str) -> Option<str> {
+    for quote in ["\"", "'"] {
+        let open = " $name=$quote"
+        let start = (std.text.find_fold_from(tag, open, 0) ?? continue) + open.len()
+        let end = std.text.find_from(tag, quote, start) ?? continue
+        return .Some(html.decode_entities(tag[start..end].clone()))
+    }
+    .None
+}
+
+/// Start tags called `name`, e.g. `<meta ...>`.
+priv fn start_tags(page: str, name: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let at: u64 = 0
+    loop {
+        let start = std.text.find_fold_from(page, "<$name ", at) ?? break
+        let end = std.text.find_from(page, ">", start) ?? break
+        out.push(page[start..end].clone())
+        at = end
+    }
+    out
+}
+
+/// `<meta property="key" content="...">`, or `name=` instead of `property=`.
+pub fn meta_content(page: str, key: str) -> Option<str> {
+    for tag in start_tags(page, "meta") {
+        let id = tag_attr(tag, "property") ?? tag_attr(tag, "name") ?? continue
+        if id == key { return tag_attr(tag, "content") }
+    }
+    .None
+}
+
+// --- Link cards
+
+@derive(Eq, Show)
+pub struct PageInfo {
+    pub title: str
+    pub description: str
+    pub image: Option<str>
+    pub icon: str
+}
+
+/// `.None` when the page has no title to show.
+pub fn page_info(url: str, page: str) -> Option<PageInfo> {
+    let title = meta_content(page, "og:title") ?? title_element(page)
+    if title == "" { return .None }
+    let icon = "/favicon.ico"
+    for tag in start_tags(page, "link") {
+        let rel = tag_attr(tag, "rel") ?? continue
+        if rel == "icon" || rel == "shortcut icon" {
+            icon = tag_attr(tag, "href") ?? continue
+            break
+        }
+    }
+    let image: Option<str> = .None
+    if meta_content(page, "og:image") is .Some(src) { image = absolute(url, src) }
+    .Some(PageInfo {
+        title,
+        description: meta_content(page, "og:description") ?? meta_content(page, "description") ?? "",
+        image,
+        icon: absolute(url, icon) ?? "",
+    })
+}
+
+priv fn title_element(page: str) -> str {
+    let start = std.text.find_fold_from(page, "<title", 0) ?? return ""
+    let open = (std.text.find_from(page, ">", start) ?? return "") + 1
+    let end = std.text.find_from(page, "<", open) ?? return ""
+    std.text.trim(html.decode_entities(page[open..end].clone()))
+}
+
+priv fn absolute(base: str, reference: str) -> Option<str> {
+    let url = std.url.resolve(base, reference) catch { std.Malformed { .. } => return .None }
+    let text = url.href()
+    if text.starts_with("https://") || text.starts_with("http://") { .Some(text) } else { .None }
+}
+
+pub fn host_of(url: str) -> str {
+    let rest = (std.text.split_once(url, "://") catch { NotFound => return url.clone() }).after
+    (std.text.split_once(rest, "/") catch { NotFound => return rest.clone() }).before
+}
+
+/// `icon_src` and `image_src` are files on this site.
+pub fn link_card(url: str, info: PageInfo, icon_src: Option<str>, image_src: Option<str>) -> html.Html fails { html.Error } {
+    let icon = match icon_src {
+        .Some(src) => html.strict"""
+        <img src="$src" class="remark-link-card-plus__favicon" width="14" height="14" alt="">
+        """?,
+        .None => html.Html.empty(),
+    }
+    let image = match image_src {
+        .Some(src) => html.strict"""
+        <div class="remark-link-card-plus__thumbnail"><img src="$src" class="remark-link-card-plus__image" alt=""></div>
+        """?,
+        .None => html.Html.empty(),
+    }
+    html.strict"""
+    <div class="remark-link-card-plus__container">
+      <a href="$url" target="_blank" rel="noopener noreferrer" class="remark-link-card-plus__card">
+        <div class="remark-link-card-plus__main">
+          <div class="remark-link-card-plus__content">
+            <div class="remark-link-card-plus__title">${info.title}</div>
+            <div class="remark-link-card-plus__description">${info.description}</div>
+          </div>
+          <div class="remark-link-card-plus__meta">$icon<span class="remark-link-card-plus__url">${host_of(url)}</span></div>
+        </div>
+        $image
+      </a>
+    </div>
+    """?
+}
+
+// --- X embeds
+
+/// `https://x.com/<user>/status/<id>`, on any of X's hosts.
+pub fn is_x_post(url: str) -> bool {
+    let known = false
+    for host in ["x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"] {
+        if host_of(url) == host { known = true }
+    }
+    let parts = std.text.split(url, "/")
+    if !known || parts.len() < 6 || parts[3] == "" || parts[4] != "status" { return false }
+    let id = (std.text.split_once(parts[5], "?") catch { NotFound => return is_digits(parts[5]) }).before
+    is_digits(id)
+}
+
+priv fn is_digits(s: str) -> bool {
+    s != "" && std.text.skip_bytes(s, 0, { b => b >= '0' && b <= '9' }) == s.len()
+}
+
+@derive(std.Json)
+priv struct Oembed {
+    html: str
+}
+
+pub fn fetch_x_embed(url: str) -> html.Html
+    needs { http.Client, std.sys.Fs } fails { FetchError, std.sys.IoError }
+{
+    let endpoint = "https://publish.x.com/oembed"
+    // widgets.js is loaded once by the page, not per embed.
+    let request = "$endpoint?omit_script=true&dnt=true&"
+    std.url.push_query(mut request, "url", url)
+    let body = fetch_cached(request)?
+    let reply = std.json.decode_bytes<Oembed>(body.view_of()) catch {
+        std.json.Bad { .. } => fail FetchError { url: url.clone(), message: "unexpected oEmbed reply" }
+    }
+    html.Html.raw_trusted("<div class=\"x-embed\">${std.text.trim(reply.html)}</div>")
+}
+
+// --- Bengo4
+
+priv const BENGO4_FEED: str = "https://creators.bengo4.com/feed"
+priv const BENGO4_AUTHOR: str = "ktsu2i"
+// The feed has 30 entries per page and no rel="next"; pages past the end are empty.
+priv const BENGO4_MAX_PAGES: u64 = 50
+
+pub struct FeedEntry {
+    pub title: str = ""
+    pub author: str = ""
+    pub url: str = ""
+    pub date: str = ""
+    /// HTML.
+    pub content: str = ""
+}
+
+pub fn parse_atom(feed: [u8]) -> Vec<FeedEntry> fails { xml.Error } {
+    let scanner = xml.Scanner.new()
+    scanner.push(feed)
+    scanner.finish()
+    let out: Vec<FeedEntry> = []
+    let entry = FeedEntry {}
+    let in_entry = false
+    let text = ""
+    loop {
+        let token = match scanner.next()? {
+            .Token { token } => token,
+            .NeedMore | .Eof => break,
+        }
+        let buf = scanner.buffer()
+        match token.kind {
+            .StartTag | .EmptyTag => {
+                text = ""
+                if token.named(buf, "entry") {
+                    entry = FeedEntry {}
+                    in_entry = true
+                }
+                if token.named(buf, "link") {
+                    let rel = match token.attr(buf, "rel") {
+                        .Some(a) => a.value(buf),
+                        .None => "alternate",
+                    }
+                    if rel == "alternate" {
+                        if token.attr(buf, "href") is .Some(href) { entry.url = href.value(buf) }
+                    }
+                }
+            }
+            .Text => text.push(xml.decode(token.content(buf))),
+            .Cdata => text.push(std.text.from_utf8_lossy(token.content(buf))),
+            .EndTag => {
+                if token.named(buf, "title") { entry.title = std.text.trim(text) }
+                if token.named(buf, "name") { entry.author = std.text.trim(text) }
+                if token.named(buf, "published") { entry.date = std.text.trim(text) }
+                if token.named(buf, "content") { entry.content = text.clone() }
+                if token.named(buf, "entry") && in_entry {
+                    out.push(entry.clone())
+                    in_entry = false
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+pub fn fetch_bengo4() -> Vec<Bengo4Post> needs { http.Client } fails { FetchError } {
+    let out: Vec<Bengo4Post> = []
+    for page in 1..BENGO4_MAX_PAGES + 1 {
+        let url = "$BENGO4_FEED?page=$page"
+        let entries = parse_atom(fetch(url)?.view_of()) catch {
+            _ => fail FetchError { url, message: "not a valid Atom feed" }
+        }
+        if entries.is_empty() { break }
+        for e in entries {
+            if e.author != BENGO4_AUTHOR { continue }
+            let article = std.text.from_utf8_lossy(fetch(e.url)?.view_of())
+            out.push(Bengo4Post {
+                title: e.title.clone(),
+                date: e.date.clone(),
+                description: first_chars(collapse(plain_text(e.content)), 200),
+                url: e.url.clone(),
+                og_image: meta_content(article, "og:image"),
+            })
+        }
+    }
+    if out.is_empty() {
+        fail FetchError { url: BENGO4_FEED.clone(), message: "no posts by $BENGO4_AUTHOR; the feed may have changed" }
+    }
+    out
+}

@@ -6,6 +6,7 @@ min_version = "2026.12.3"
 [tools]
 "aqua:jdx/hk" = "2.15.0"
 "aqua:koalaman/shellcheck" = "0.11.0"
+"github:anomalyco/blood" = "0.0.30"
 "github:jdx/arbitre" = "3.0.0"
 
 [settings]
@@ -16,3 +17,35 @@ locked = true
 
 [hooks]
 postinstall = "hk install --mise"
+
+[tasks.compile]
+description = "Compile the site generator"
+run = "blood build blog.main -o .cache/blog"
+
+[tasks.build]
+description = "Build the site into dist/"
+depends = ["compile"]
+run = ".cache/blog build"
+
+[tasks.dev]
+description = "Build with drafts and serve on port 3000"
+depends = ["compile"]
+run = ".cache/blog dev"
+
+[tasks.serve]
+description = "Serve dist/ on port 4321"
+depends = ["compile"]
+run = ".cache/blog serve"
+
+[tasks."fetch:bengo4"]
+description = "Refresh the Bengo4 posts"
+depends = ["compile"]
+run = ".cache/blog fetch-bengo4"
+
+[tasks.test]
+description = "Run the Blood tests"
+run = "blood test"
+
+[tasks.lint]
+description = "Type-check and lint the Blood code"
+run = ["blood check", "blood lint"]

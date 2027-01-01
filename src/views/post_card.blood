@@ -1,0 +1,125 @@
+/// Cards, filter and navigation for posts.
+namespace blog
+
+priv const CARD_IMAGE_SIZES: str = "(min-width: 896px) 416px, (min-width: 768px) calc(50vw - 32px), calc(100vw - 48px)"
+priv const PRESSED: str = "aria-pressed:border-0 aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:shadow-none aria-pressed:hover:bg-primary/90 aria-pressed:hover:text-primary-foreground dark:aria-pressed:bg-primary dark:aria-pressed:hover:bg-primary/90"
+
+priv fn external_attrs() -> html.Attrs {
+    html.Attrs.new().set("target", "_blank").set("rel", "noopener noreferrer")
+}
+
+priv fn time_tag(date: str, l: Locale, class: str) -> html.Html fails { html.Error, std.Malformed } {
+    html.strict"""
+    <time datetime="${date_attr(date)?}" class="$class">${format_date(date, l)?}</time>
+    """?
+}
+
+/// `priority` is for the card above the fold, whose image is likely the LCP element.
+pub fn post_card(s: Site, l: Locale, p: Post, priority: bool) -> html.Html fails { html.Error, std.Malformed } {
+    let t = l.strings()
+    let is_external = p.source != .Blog
+    let link = if is_external { external_attrs() } else { html.Attrs.new() }
+    let image = match p.og_image {
+        .Some(url) => card_image(s, url, p.title, priority)?,
+        .None => html.Html.empty(),
+    }
+    // Zenn and external posts exist in Japanese only.
+    let notice = if is_external && l == .En {
+        html.strict"""
+        <span class="$BADGE bg-notice/15 text-notice-foreground">${t.blog_japanese_only}</span>
+        """?
+    } else {
+        html.Html.empty()
+    }
+    let suffix = if is_external {
+        html.strict"""
+        ${icon(.ExternalLink, "ml-1 inline-block size-4 align-text-bottom text-muted-foreground")}<span class="sr-only">${t.common_opens_in_new_tab}</span>
+        """?
+    } else {
+        html.Html.empty()
+    }
+    html.strict"""
+    <a href="${p.url}" data-source="${p.source.label()}" $link class="block h-full rounded-md">
+      <div class="bg-card text-card-foreground flex h-full flex-col gap-6 rounded-md border py-6 shadow-sm overflow-hidden transition-colors hover:bg-accent/50">
+        $image
+        <div class="grid auto-rows-min grid-rows-[auto_auto] items-start gap-2 px-6">
+          <div class="flex items-center gap-2">
+            ${time_tag(p.date, l, "text-sm text-muted-foreground")?}${source_badge(p.source)?}$notice
+          </div>
+          <div class="leading-snug font-semibold text-lg"><span class="inline">${p.title}$suffix</span></div>
+        </div>
+        <div class="mt-auto px-6">
+          <div class="text-muted-foreground text-sm line-clamp-2">${p.description}</div>
+        </div>
+      </div>
+    </a>
+    """?
+}
+
+priv fn card_image(s: Site, url: str, alt: str, priority: bool) -> html.Html fails { html.Error } {
+    let pic = s.picture(url)
+    let attrs = html.Attrs.new().set("loading", if priority { "eager" } else { "lazy" })
+    if priority { attrs = attrs.set("fetchpriority", "high") }
+    if !pic.srcset.is_empty() {
+        attrs = attrs.srcset(pic.srcset).set("sizes", CARD_IMAGE_SIZES)
+    }
+    html.strict"""
+    <div class="relative aspect-40/21 px-0 -mt-6 overflow-hidden border-b border-border/70">
+      <img src="${pic.src}" $attrs alt="$alt" decoding="async" width="1200" height="630" class="h-full w-full object-cover ring-1 ring-inset ring-border/60">
+    </div>
+    """?
+}
+
+/// Filters the list with id `list_id`, whose children carry data-source.
+priv fn post_filter(l: Locale, list_id: str) -> html.Html fails { html.Error } {
+    let t = l.strings()
+    let sources = [
+        ("all", t.blog_filter_all.clone()),
+        ("Blog", Source.Blog.label()),
+        ("Zenn", Source.Zenn.label()),
+        ("External", Source.External.label()),
+    ]
+    let buttons = html.each(sources) { source =>
+        html.strict"""
+        <button type="button" class="${small_outline_button()} $PRESSED" aria-pressed="${source.0 == "all"}" aria-controls="$list_id" data-source="${source.0}">${source.1}</button>
+        """?
+    }?
+    html.strict"""
+    <div role="group" aria-label="${t.blog_filter_label}" class="flex flex-wrap items-center gap-2" data-post-filter>$buttons</div>
+    """?
+}
+
+priv fn nav_card(p: Post, label: str, align: str) -> html.Html fails { html.Error } {
+    html.strict"""
+    <a href="${p.url}" class="flex flex-col gap-1 rounded-xl border p-4 transition-colors hover:bg-accent/50 $align">
+      <span class="text-sm text-muted-foreground">$label</span>
+      <span class="font-semibold leading-snug">${p.title}</span>
+    </a>
+    """?
+}
+
+/// `posts` is newest first and `at` is the current post.
+priv fn post_nav(l: Locale, posts: [Post], at: u64) -> html.Html fails { html.Error } {
+    let t = l.strings()
+    let older = if at + 1 < posts.len() { nav_card(posts[at + 1], t.post_older, "items-start")? } else { html.Html.empty() }
+    let newer = if at > 0 {
+        nav_card(posts[at - 1], t.post_newer, "items-end text-right sm:col-start-2")?
+    } else {
+        html.Html.empty()
+    }
+    let links = if posts.len() > 1 {
+        html.strict"""
+        <nav aria-label="${t.post_nav_label}" class="grid gap-4 sm:grid-cols-2">$older$newer</nav>
+        """?
+    } else {
+        html.Html.empty()
+    }
+    html.strict"""
+    <div class="mt-12 space-y-8 border-t pt-8">
+      $links
+      <div class="flex justify-center">
+        <a href="${l.path("/blog/")}" class="${outline_button()}">${icon(.ArrowLeft, "size-4")}${t.post_back_to_blog}</a>
+      </div>
+    </div>
+    """?
+}

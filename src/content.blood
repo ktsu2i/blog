@@ -1,0 +1,205 @@
+/// Loads posts from disk and merges every source into one feed.
+namespace blog
+
+pub const CONTENT_DIR: str = "src/content/posts"
+pub const BENGO4_JSON: str = "src/data/generated/bengo4.json"
+
+priv const DESCRIPTION_MAX_CHARS: u64 = 200
+
+/// A problem in a source file, phrased for whoever is editing it.
+@derive(Eq, Show)
+pub struct ContentError {
+    pub path: str
+    pub message: str
+}
+
+pub struct LocalPost {
+    pub slug: str
+    pub title: str
+    /// Shown on the OG image instead of `title`; may contain line breaks.
+    pub og_title: str
+    pub date: str
+    pub description: str
+    pub draft: bool
+    /// Markdown without the frontmatter.
+    pub body: str
+}
+
+/// `20260301-start-blog.md` is `start-blog`.
+pub fn slug_of(file_name: str) -> str fails { ContentError } {
+    let stem = std.text.strip_suffix(file_name, ".md") ?? ""
+    let dated = stem.len() > 9 && stem.byte(8) == '-' && std.text.skip_bytes(stem, 0, { b => b >= '0' && b <= '9' }) == 8
+    if !dated {
+        fail ContentError { path: file_name.clone(), message: "post files are named YYYYMMDD-slug.md" }
+    }
+    stem[9..stem.len()].clone()
+}
+
+priv fn bad(path: str, message: str) -> ContentError {
+    ContentError { path: path.clone(), message: message.clone() }
+}
+
+priv const FRONTMATTER_KEYS: [str; 5] = ["title", "ogTitle", "date", "description", "draft"]
+
+pub fn parse_post(file_name: str, src: str) -> LocalPost fails { ContentError } {
+    let slug = slug_of(file_name)?
+    if !src.starts_with("---\n") { fail bad(file_name, "missing frontmatter") }
+    let end = std.text.find_from(src, "\n---\n", 3) ?? fail bad(file_name, "unterminated frontmatter")
+    let doc = yaml.Doc.parse(src[4..end + 1]) catch {
+        yaml.Error { .. } => fail bad(file_name, "frontmatter is not valid YAML")
+    }
+    let root = doc.root_id() ?? fail bad(file_name, "empty frontmatter")
+
+    // Typos like `ogtitle` fail instead of being dropped.
+    for line in std.text.lines(src[4..end].clone()) {
+        let key = std.text.split_once(line, ":") catch { NotFound => continue }
+        let known = false
+        for k in FRONTMATTER_KEYS { if k == key.before { known = true } }
+        if !known { fail bad(file_name, "unknown frontmatter key '${key.before}'") }
+    }
+
+    let title = yaml_text(doc, "title")
+    if title == "" { fail bad(file_name, "title is required") }
+    let date = yaml_text(doc, "date")
+    let valid_date = date.len() == 10 && (try { let _ = parse_date(date)?; true } catch { std.Malformed { .. } => false })
+    if !valid_date { fail bad(file_name, "date must be YYYY-MM-DD") }
+    let draft = match doc.get(root, "draft") {
+        .Some(id) => doc.as_bool(id) ?? fail bad(file_name, "draft must be true or false"),
+        .None => false,
+    }
+    let body = src[end + 5..src.len()].clone()
+    let description = yaml_text(doc, "description")
+    let og_title = yaml_text(doc, "ogTitle")
+    LocalPost {
+        slug,
+        title: title.clone(),
+        og_title: if og_title == "" { title } else { og_title },
+        date,
+        description: if description == "" { excerpt(body) } else { description },
+        draft,
+        body,
+    }
+}
+
+priv fn yaml_text(doc: yaml.Doc, key: str) -> str {
+    let root = doc.root_id() ?? return ""
+    match doc.get(root, key) {
+        .Some(id) => std.text.trim(doc.as_str(id) ?? ""),
+        .None => "",
+    }
+}
+
+/// Plain text of the body without code blocks, cut at 200 characters.
+priv fn excerpt(body: str) -> str {
+    let kept: Vec<str> = []
+    let fenced = false
+    for line in std.text.lines(body) {
+        if line.starts_with("```") { fenced = !fenced } else if !fenced { kept.push(line.clone()) }
+    }
+    let text = collapse(plain_text(gfm_to_html(std.text.join(kept, "\n"))))
+    let short = first_chars(text, DESCRIPTION_MAX_CHARS)
+    if short == text { text } else { "$short..." }
+}
+
+priv fn collapse(text: str) -> str { std.text.join(std.text.split_whitespace(text), " ") }
+
+priv fn first_chars(text: str, max: u64) -> str {
+    let at: u64 = 0
+    let n: u64 = 0
+    while at < text.len() && n < max {
+        at += std.text.decode_char(text, at).len
+        n += 1
+    }
+    text[0..at].clone()
+}
+
+/// Posts of one locale, newest first.
+pub fn load_posts(l: Locale, include_drafts: bool) -> Vec<LocalPost>
+    needs { std.sys.Fs } fails { ContentError, std.sys.IoError, std.Malformed }
+{
+    let dir = "$CONTENT_DIR/${l.code()}"
+    let posts: Vec<LocalPost> = []
+    for entry in std.sys.Fs.list(dir)? {
+        if entry.name.starts_with(".") { continue }
+        let src = std.sys.Fs.read_text("$dir/${entry.name}")?
+        let post = parse_post(entry.name, src) catch {
+            ContentError { path, message } => fail ContentError { path: "$dir/$path", message }
+        }
+        if include_drafts || !post.draft { posts.push(post) }
+    }
+    posts.sort_by { a, b => std.text.cmp(b.date, a.date) }
+    posts
+}
+
+/// Every post exists in both languages with the same draft state.
+pub fn check_parity(ja: [LocalPost], en: [LocalPost]) fails { ContentError } {
+    check_translated(ja, en, "English")?
+    check_translated(en, ja, "Japanese")?
+}
+
+priv fn check_translated(from: [LocalPost], to: [LocalPost], language: str) fails { ContentError } {
+    for p in from {
+        let found = false
+        for q in to { if q.slug == p.slug && q.date == p.date && q.draft == p.draft { found = true } }
+        if !found {
+            fail ContentError {
+                path: p.slug.clone(),
+                message: "no $language version with the same date and draft value",
+            }
+        }
+    }
+}
+
+pub fn LocalPost.to_post(p: LocalPost, l: Locale) -> Post {
+    Post {
+        source: .Blog,
+        title: p.title.clone(),
+        date: p.date.clone(),
+        description: p.description.clone(),
+        url: l.path("/blog/${p.slug}/"),
+        og_image: .Some(l.path("/og/${p.slug}.png")),
+    }
+}
+
+/// Written by `fetch-bengo4`.
+@derive(std.Json)
+pub struct Bengo4Post {
+    pub title: str
+    pub date: str
+    pub description: str
+    pub url: str
+    @std.Json(rename: "ogImage")
+    pub og_image: Option<str> = .None
+}
+
+/// The file is generated and gitignored, so it may be absent.
+pub fn load_bengo4() -> Vec<Post> needs { std.sys.Fs } fails { ContentError, std.sys.IoError, std.Malformed } {
+    if !std.sys.Fs.exists(BENGO4_JSON)? { return [] }
+    let src = std.sys.Fs.read_text(BENGO4_JSON)?
+    let items = std.json.decode<Vec<Bengo4Post>>(src) catch {
+        std.json.Bad { .. } => fail ContentError { path: BENGO4_JSON.clone(), message: "not the expected JSON; run fetch-bengo4 again" }
+    }
+    let out: Vec<Post> = []
+    for i in items {
+        out.push(Post {
+            source: .External,
+            title: i.title.clone(),
+            date: i.date.clone(),
+            description: i.description.clone(),
+            url: i.url.clone(),
+            og_image: i.og_image.clone(),
+        })
+    }
+    out
+}
+
+/// Local, Zenn and external posts, newest first.
+pub fn merge_feed(local: [Post], bengo4: [Post]) -> Vec<Post> fails { std.Malformed } {
+    let all: Vec<Post> = []
+    for p in local { all.push(p.clone()) }
+    for p in zenn_posts() { all.push(p.clone()) }
+    for p in bengo4 { all.push(p.clone()) }
+    for p in external_posts() { all.push(p.clone()) }
+    sort_newest_first(mut all)?
+    all
+}

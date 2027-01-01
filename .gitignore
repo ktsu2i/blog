@@ -8,12 +8,9 @@
 !.yarn/releases
 !.yarn/versions
 
-# testing
-/coverage
-
-# astro
+# site build: compiled generator, downloads and dev output
 dist/
-.astro/
+.cache/
 
 # production
 /build
@@ -34,7 +31,6 @@ yarn-error.log*
 
 # build-generated content
 src/data/generated/
-public/remark-link-card-plus/
 
 # vercel
 .vercel

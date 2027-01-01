@@ -22,10 +22,9 @@ local linters = new Mapping<String, Step> {
         depends = "oxfmt"
         check = "pnpm exec oxlint --type-aware --no-error-on-unmatched-pattern {{files}}"
     }
-    ["prettier"] {
-        glob = List("**/*.astro")
-        check = "pnpm exec prettier --check {{files}}"
-        fix = "pnpm exec prettier --write {{files}}"
+    ["blood"] {
+        glob = List("**/*.blood")
+        check = "blood check && blood lint"
     }
     ["arbitre"] {
         glob = List(".github/workflows/*.yaml")

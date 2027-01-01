@@ -1,0 +1,274 @@
+/// Open Graph images: the title over two soft glows, with the author and domain below.
+namespace blog
+
+pub const OG_FONT_DIR: str = "src/assets/og-fonts"
+
+priv const OG_W: u32 = 1200
+priv const OG_H: u32 = 630
+priv const PAD_X: f32 = 72.0
+/// Vertical bounds of the title box.
+priv const TITLE_TOP: f32 = 60.0
+priv const TITLE_BOTTOM: f32 = 474.0
+priv const AVATAR_SIZE: u32 = 72
+priv const AVATAR_TOP: u32 = 498
+/// Vertical centre of the author row.
+priv const ROW_CENTER: f32 = 534.0
+priv const LETTER_SPACING: f32 = -0.025
+
+@derive(Eq, Show)
+pub struct OgError {
+    pub message: str
+}
+
+/// Turns a WOFF 1.0 file into the plain TrueType file `text.font` reads.
+/// Header, then 20-byte table entries: tag, offset, compressed length, length, checksum.
+pub fn unwrap_woff(woff: [u8]) -> Vec<u8> fails { OgError } {
+    if woff.len() < 44 || be32(woff, 0) != 0x774f4646 { fail OgError { message: "not a WOFF file" } }
+    let count = be16(woff, 12)
+    if woff.len() < 44 + count * 20 { fail OgError { message: "truncated WOFF directory" } }
+    let out: Vec<u8> = []
+    push_be32(mut out, be32(woff, 4))
+    push_be16(mut out, count)
+    // The binary search hints are unused by the parser.
+    for _ in 0..3 { push_be16(mut out, 0) }
+    let data: Vec<u8> = []
+    for i in 0..count {
+        let entry = 44 + i * 20
+        let offset = be32(woff, entry + 4)
+        let packed = be32(woff, entry + 8)
+        let length = be32(woff, entry + 12)
+        if offset + packed > woff.len() { fail OgError { message: "truncated WOFF table" } }
+        push_be32(mut out, be32(woff, entry))
+        push_be32(mut out, be32(woff, entry + 16))
+        push_be32(mut out, 12 + count * 16 + data.len())
+        push_be32(mut out, length)
+        if packed == length {
+            data.push_bytes(woff[offset..offset + packed])
+        } else {
+            let options = std.compress.deflate.Options { max_out: length }
+            let table = std.compress.deflate.inflate_zlib(woff[offset..offset + packed], options) catch {
+                _ => fail OgError { message: "corrupt WOFF table" }
+            }
+            data.push_bytes(table.view_of())
+        }
+        while data.len() % 4 != 0 { data.push(0) }
+    }
+    out.push_bytes(data.view_of())
+    out
+}
+
+priv fn be16(b: [u8], at: u64) -> u64 { (b[at].to_u64() << 8) | b[at + 1].to_u64() }
+priv fn be32(b: [u8], at: u64) -> u64 { (be16(b, at) << 16) | be16(b, at + 2) }
+priv fn push_be16(mut out: Vec<u8>, v: u64) {
+    out.push(((v >> 8) & 255).to_u8())
+    out.push((v & 255).to_u8())
+}
+priv fn push_be32(mut out: Vec<u8>, v: u64) {
+    push_be16(mut out, (v >> 16) & 65535)
+    push_be16(mut out, v & 65535)
+}
+
+/// Writes outlines as SVG path data at a given origin and scale; fonts are Y-up, SVG is Y-down.
+priv struct PathSink {
+    data: str
+    x: f32
+    y: f32
+    scale: f32
+}
+
+priv fn PathSink.point(mut s: PathSink, x: f32, y: f32) {
+    s.data.push("${s.x + x * s.scale} ${s.y - y * s.scale} ")
+}
+
+impl text.font.OutlineSink for PathSink {
+    fn move_to(mut sink: Self, x: f32, y: f32) {
+        sink.data.push("M")
+        sink.point(x, y)
+    }
+    fn line_to(mut sink: Self, x: f32, y: f32) {
+        sink.data.push("L")
+        sink.point(x, y)
+    }
+    fn quad_to(mut sink: Self, cx: f32, cy: f32, x: f32, y: f32) {
+        sink.data.push("Q")
+        sink.point(cx, cy)
+        sink.point(x, y)
+    }
+    fn cubic_to(mut sink: Self, c1x: f32, c1y: f32, c2x: f32, c2y: f32, x: f32, y: f32) {
+        sink.data.push("C")
+        sink.point(c1x, c1y)
+        sink.point(c2x, c2y)
+        sink.point(x, y)
+    }
+    fn close(mut sink: Self) { sink.data.push("Z") }
+}
+
+/// The first face that has the character; Geist comes first, then the Noto Sans JP subsets.
+priv fn face_for(faces: [text.font.Face], c: u32) -> Option<(u64, text.font.GlyphId)> {
+    for i in 0..faces.len() {
+        if faces[i].glyph_id(c) is .Some(glyph) { return .Some((i, glyph)) }
+    }
+    .None
+}
+
+priv fn text_width(faces: [text.font.Face], line: str, size: f32, spacing: f32) -> f32 {
+    let width: f32 = 0.0
+    for c in std.text.chars(line) {
+        if face_for(faces, c) is .Some(hit) {
+            let face = faces[hit.0]
+            width += face.advance_width(hit.1).to_f32() * size / face.metrics().units_per_em.to_f32() + spacing
+        }
+    }
+    width
+}
+
+/// Path data for one line whose baseline starts at (`x`, `y`).
+priv fn line_path(faces: [text.font.Face], line: str, size: f32, spacing: f32, x: f32, y: f32) -> str fails { OgError } {
+    let sink = PathSink { data: "", x, y, scale: 1.0 }
+    let scratch = text.font.Scratch.new()
+    for c in std.text.chars(line) {
+        let hit = face_for(faces, c) ?? fail OgError { message: "no OG font has '${std.text.from_scalar(c)}'" }
+        let face = faces[hit.0]
+        sink.scale = size / face.metrics().units_per_em.to_f32()
+        face.outline_into(hit.1, mut scratch, mut sink) catch {
+            _ => fail OgError { message: "unreadable glyph in an OG font" }
+        }
+        sink.x += face.advance_width(hit.1).to_f32() * sink.scale + spacing
+    }
+    sink.data
+}
+
+// --- Line breaking
+
+/// Characters that may not start a line.
+priv const NO_BREAK_BEFORE: str = "、。，．・：；？！ー）」』】〕〉》］｝ぁぃぅぇぉっゃゅょァィゥェォッャュョ,.!?:;)]}%"
+/// Characters that may not end a line.
+priv const NO_BREAK_AFTER: str = "（「『【〔〈《［｛([{"
+
+/// Splits at spaces and around CJK characters; the pieces concatenate to `text`.
+priv fn break_units(text: str) -> Vec<str> {
+    let units: Vec<str> = []
+    let current = ""
+    let previous = ""
+    for c in std.text.chars(text) {
+        let ch = std.text.from_scalar(c)
+        let wide = c >= 0x2e80
+        let after_wide = previous != "" && std.text.scalar_at(previous, 0) >= 0x2e80
+        let can_break = previous == " " || ((wide || after_wide) && ch != " ")
+        if can_break && !NO_BREAK_BEFORE.contains(ch) && !(previous != "" && NO_BREAK_AFTER.contains(previous)) {
+            units.push(current)
+            current = ""
+        }
+        current.push(ch)
+        previous = ch
+    }
+    if current != "" { units.push(current) }
+    units
+}
+
+/// Greedy wrap; explicit line breaks are kept.
+pub fn wrap_title(title: str, fits: str -> bool) -> Vec<str> {
+    let lines: Vec<str> = []
+    for paragraph in std.text.split(title, "\n") {
+        let line = ""
+        for unit in break_units(paragraph) {
+            if line != "" && !fits(std.text.trim_end("$line$unit")) {
+                lines.push(std.text.trim_end(line))
+                line = ""
+            }
+            line.push(unit)
+        }
+        lines.push(std.text.trim_end(line))
+    }
+    lines
+}
+
+priv fn baseline(face: text.font.Face, size: f32, center: f32) -> f32 {
+    let m = face.metrics()
+    center + (m.ascent + m.descent).to_f32() * size / m.units_per_em.to_f32() / 2.0
+}
+
+// --- Painting
+
+/// `circle, rgba(59,130,246,peak), transparent 70%` in a round box of side `size`.
+@derive(Copy)
+priv struct Glow {
+    cx: f32
+    cy: f32
+    size: f32
+    peak: f32
+}
+
+priv fn Glow.alpha(g: Glow, x: f32, y: f32) -> f32 {
+    let d = std.f32.sqrt((x - g.cx) * (x - g.cx) + (y - g.cy) * (y - g.cy))
+    // The gradient's radius reaches the box's corner.
+    let end = g.size / 2.0 * 1.41421356 * 0.7
+    if d >= end { 0.0 } else { g.peak * (1.0 - d / end) }
+}
+
+priv fn mix(under: u8, over: u8, alpha: f32) -> u8 {
+    std.f32.round(under.to_f32() + (over.to_f32() - under.to_f32()) * alpha).to_u8()
+}
+
+/// `avatar` must be square; `faces` come from `unwrap_woff`.
+pub fn og_image(title: str, avatar: image.Image, faces: [text.font.Face]) -> Vec<u8> fails { OgError } {
+    let size: f32 = if std.text.char_count(title.replace("\n", "")) > 30 { 44.0 } else { 52.0 }
+    let spacing = size * LETTER_SPACING
+    let max_width = OG_W.to_f32() - PAD_X * 2.0
+    let lines = wrap_title(title, { line => text_width(faces, line, size, spacing) <= max_width })
+
+    let line_height = size * 1.5
+    let top = (TITLE_TOP + TITLE_BOTTOM - line_height * lines.len().to_f32()) / 2.0
+    let title_path = ""
+    for i in 0..lines.len() {
+        let y = baseline(faces[0], size, top + line_height * (i.to_f32() + 0.5))
+        title_path.push(line_path(faces, lines[i], size, spacing, PAD_X, y)?)
+    }
+    let name_path = line_path(faces, "Kaito Tsutsui", 34.0, 0.0, PAD_X + AVATAR_SIZE.to_f32() + 18.0, baseline(faces[0], 34.0, ROW_CENTER))?
+    let domain = "ktsu2i.dev"
+    let domain_x = OG_W.to_f32() - PAD_X - text_width(faces, domain, 32.0, 0.0)
+    let domain_path = line_path(faces, domain, 32.0, 0.0, domain_x, baseline(faces[0], 32.0, ROW_CENTER))?
+    let svg_src = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"$OG_W\" height=\"$OG_H\"><path fill=\"#f0f0f0\" d=\"$title_path\"/><path fill=\"#e5e5e5\" d=\"$name_path$domain_path\"/></svg>"
+    let text_layer = svg.render(svg_src, OG_W.to_u64(), OG_H.to_u64()) catch {
+        _ => fail OgError { message: "could not draw the OG text" }
+    }
+    let face = image.resample(avatar, AVATAR_SIZE, AVATAR_SIZE, .Lanczos) catch {
+        _ => fail OgError { message: "could not resize the avatar" }
+    }
+
+    let glows = [
+        Glow { cx: 1070.0, cy: 130.0, size: 500.0, peak: 0.25 },
+        Glow { cx: 100.0, cy: 630.0, size: 400.0, peak: 0.18 },
+    ]
+    let radius = AVATAR_SIZE.to_f32() / 2.0
+    let pixels: Vec<u8> = Vec.with_capacity(OG_W.to_u64() * OG_H.to_u64() * 4)
+    for y in 0..OG_H {
+        for x in 0..OG_W {
+            let px = x.to_f32() + 0.5
+            let py = y.to_f32() + 0.5
+            let rgb: [u8; 3] = [10, 10, 10]
+            for g in glows {
+                let a = g.alpha(px, py)
+                if a > 0.0 { rgb = [mix(rgb[0], 59, a), mix(rgb[1], 130, a), mix(rgb[2], 246, a)] }
+            }
+            let at = (y.to_u64() * OG_W.to_u64() + x.to_u64()) * 4
+            let a = text_layer.pixels[at + 3].to_f32() / 255.0
+            if a > 0.0 {
+                for i in 0..3 { rgb[i] = mix(rgb[i], text_layer.pixels[at + i], a) }
+            }
+            let ax = px - PAD_X
+            let ay = py - AVATAR_TOP.to_f32()
+            if ax > 0.0 && ay > 0.0 && ax < radius * 2.0 && ay < radius * 2.0 {
+                let d = std.f32.sqrt((ax - radius) * (ax - radius) + (ay - radius) * (ay - radius))
+                let coverage = std.f32.clamp(radius - d + 0.5, 0.0, 1.0)
+                let from = (ay.to_u64() * AVATAR_SIZE.to_u64() + ax.to_u64()) * 4
+                for i in 0..3 { rgb[i] = mix(rgb[i], face.pixels[from + i], coverage) }
+            }
+            for i in 0..3 { pixels.push(rgb[i]) }
+            pixels.push(255)
+        }
+    }
+    image.png_encode(image.Image { w: OG_W, h: OG_H, pixels }) catch {
+        _ => fail OgError { message: "could not encode the OG image" }
+    }
+}

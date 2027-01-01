@@ -28,12 +28,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
-          cache: true
-          require-lockfile: true
+          version: 2026.12.3
+          install_args: github:anomalyco/blood
 
-      - run: pnpm build
+      - run: mise run fetch:bengo4
+
+      - run: mise run build
 
       - run: docker build --tag blog:test .
 

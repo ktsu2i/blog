@@ -1,0 +1,319 @@
+/// The document shell: head metadata, header, mobile menu and footer.
+namespace blog
+
+/// Everything about the build that pages need besides their own content.
+pub struct Site {
+    pub css_url: str
+    pub js_url: str
+    /// Preloaded, in weight order.
+    pub font_urls: Vec<str>
+    pub avatar: str
+    pub avatar_80: Picture
+    pub avatar_128: Picture
+    /// Processed remote images by source URL.
+    pub pictures: Map<str, Picture>
+    pub now: std.time.Timestamp
+}
+
+pub struct Picture {
+    pub src: str
+    pub srcset: html.Srcset = html.Srcset.new()
+}
+
+/// A remote image falls back to its own URL if it wasn't processed.
+pub fn Site.picture(s: Site, url: str) -> Picture {
+    s.pictures.get_cloned(url) ?? Picture { src: url.clone() }
+}
+
+pub struct Page {
+    pub locale: Locale
+    /// Site path including the locale prefix, e.g. `/en/blog/`.
+    pub path: str
+    pub title: Option<str> = .None
+    pub description: Option<str> = .None
+    pub og_image: Option<str> = .None
+    /// Set for articles only.
+    pub published: Option<str> = .None
+    pub noindex: bool = false
+}
+
+@derive(std.Json)
+priv struct PersonSchema {
+    @std.Json(rename: "@context", omit_empty)
+    context: str
+    @std.Json(rename: "@type")
+    kind: str
+    name: str
+    @std.Json(rename: "alternateName", omit_empty)
+    alternate_name: str
+    url: str
+    @std.Json(omit_empty)
+    image: str
+    @std.Json(rename: "jobTitle", omit_empty)
+    job_title: str
+    @std.Json(rename: "sameAs", omit_empty)
+    same_as: Vec<str>
+}
+
+@derive(std.Json)
+priv struct PostingSchema {
+    @std.Json(rename: "@context")
+    context: str
+    @std.Json(rename: "@type")
+    kind: str
+    headline: str
+    description: str
+    @std.Json(rename: "datePublished")
+    date_published: str
+    image: str
+    url: str
+    @std.Json(rename: "mainEntityOfPage")
+    main_entity_of_page: str
+    @std.Json(rename: "inLanguage")
+    in_language: str
+    author: PersonSchema
+}
+
+priv const AUTHOR: str = "筒井海人"
+
+priv fn person_schema(avatar: str) -> PersonSchema {
+    PersonSchema {
+        context: "https://schema.org",
+        kind: "Person",
+        name: AUTHOR.clone(),
+        alternate_name: "Kaito Tsutsui",
+        url: SITE_URL.clone(),
+        image: "$SITE_URL$avatar",
+        job_title: "Software Engineer",
+        same_as: [
+            "https://github.com/ktsu2i",
+            "https://x.com/ktsu2i",
+            "https://www.linkedin.com/in/ktsu2i",
+            "https://zenn.dev/ktsu2i",
+        ],
+    }
+}
+
+priv fn posting_schema(p: Page, title: str, description: str, published: str) -> PostingSchema {
+    PostingSchema {
+        context: "https://schema.org",
+        kind: "BlogPosting",
+        headline: title.clone(),
+        description: description.clone(),
+        date_published: published.clone(),
+        image: "$SITE_URL${p.og_image ?? ""}",
+        url: "$SITE_URL${p.path}",
+        main_entity_of_page: "$SITE_URL${p.path}",
+        in_language: p.locale.code(),
+        author: PersonSchema {
+            context: "",
+            kind: "Person",
+            name: AUTHOR.clone(),
+            alternate_name: "",
+            url: SITE_URL.clone(),
+            image: "",
+            job_title: "",
+            same_as: [],
+        },
+    }
+}
+
+priv fn head(s: Site, p: Page) -> html.Html fails { html.Error } {
+    let t = p.locale.strings()
+    let title = match p.title {
+        .Some(x) => "$x | ${t.common_site_name}",
+        .None => t.common_default_title.clone(),
+    }
+    let description = p.description ?? t.common_site_description.clone()
+    let canonical = "$SITE_URL${p.path}"
+    let og_type = if p.published is .Some(_) { "article" } else { "website" }
+    let og_locale = p.locale.pick("ja_JP", "en_US")
+    let card = if p.og_image is .Some(_) { "summary_large_image" } else { "summary" }
+    let fonts = html.each(s.font_urls) { u =>
+        html.strict"""
+        <link rel="preload" href="$u" as="font" type="font/woff2" crossorigin>
+        """?
+    }?
+    let published = match p.published {
+        .Some(date) => html.strict"""
+        <meta property="article:published_time" content="$date">
+        """?,
+        .None => html.Html.empty(),
+    }
+    let image = match p.og_image {
+        .Some(path) => html.strict"""
+        <meta property="og:image" content="$SITE_URL$path">
+        <meta name="twitter:image" content="$SITE_URL$path">
+        """?,
+        .None => html.Html.empty(),
+    }
+    let robots = if p.noindex {
+        html.strict"""
+        <meta name="robots" content="noindex">
+        """?
+    } else {
+        let ja = "$SITE_URL${alternate_path(p.path, .Ja)}"
+        let en = "$SITE_URL${alternate_path(p.path, .En)}"
+        html.strict"""
+        <link rel="alternate" hreflang="ja" href="$ja">
+        <link rel="alternate" hreflang="en" href="$en">
+        <link rel="alternate" hreflang="x-default" href="$ja">
+        <link rel="canonical" href="$canonical">
+        """?
+    }
+    let posting = match p.published {
+        .Some(date) => {
+            let schema = html.json(posting_schema(p, p.title ?? "", description, date))
+            html.strict"""
+            <script type="application/ld+json">$schema</script>
+            """?
+        }
+        .None => html.Html.empty(),
+    }
+    let person = html.json(person_schema(s.avatar))
+    let feed = "$SITE_URL${p.locale.path("/feed.xml")}"
+    // The inline script runs before first paint so the theme never flashes.
+    html.strict"""
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <link rel="icon" type="image/png" href="/images/favicon.png">
+    <link rel="apple-touch-icon" href="/images/apple-touch-icon.png">
+    $fonts<link rel="stylesheet" href="${s.css_url}">
+    <title>$title</title>
+    <meta name="description" content="$description">
+    <meta property="og:title" content="$title">
+    <meta property="og:description" content="$description">
+    <meta property="og:url" content="$canonical">
+    <meta property="og:site_name" content="${t.common_site_name}">
+    <meta property="og:locale" content="$og_locale">
+    <meta property="og:type" content="$og_type">
+    <meta name="twitter:card" content="$card">
+    <meta name="twitter:title" content="$title">
+    <meta name="twitter:description" content="$description">
+    $published$image$robots
+    <link rel="alternate" type="application/rss+xml" href="$feed" title="${t.common_site_name}">
+    <script type="application/ld+json">$person</script>$posting
+    <script>
+      {
+        const stored = localStorage.getItem("theme");
+        const dark = stored ? stored === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.classList.toggle("dark", dark);
+      }
+    </script>
+    <script type="module" src="${s.js_url}"></script>
+    """?
+}
+
+priv fn nav_link(href: str, label: str, size: str, active: bool) -> html.Html fails { html.Error } {
+    let color = if active { "text-foreground font-medium" } else { "text-muted-foreground" }
+    let attrs = if active { html.Attrs.new().aria("current", "page") } else { html.Attrs.new() }
+    html.strict"""
+    <a href="$href" class="$size transition-colors hover:text-foreground $color" $attrs>$label</a>
+    """?
+}
+
+priv fn nav_items(p: Page, size: str) -> html.Html fails { html.Error } {
+    let t = p.locale.strings()
+    let items = [("/blog/", t.nav_blog.clone()), ("/talks/", t.nav_talks.clone()), ("/about/", t.nav_about.clone())]
+    html.each(items) { item =>
+        let href = p.locale.path(item.0)
+        nav_link(href, item.1, size, p.path.starts_with(href))?
+    }?
+}
+
+// closedby and showModal() cover Esc, focus and backdrop clicks; site.js only opens it.
+priv fn mobile_nav(p: Page) -> html.Html fails { html.Error } {
+    let t = p.locale.strings()
+    let home = p.locale.path("/")
+    html.strict"""
+    <button type="button" class="${icon_button()}" aria-haspopup="dialog" aria-controls="mobile-nav">
+      ${icon(.Menu, "size-5")}<span class="sr-only">${t.nav_menu}</span>
+    </button>
+    <dialog id="mobile-nav" aria-labelledby="mobile-nav-title" closedby="any" data-mobile-nav class="inset-y-0 right-0 left-auto h-full max-h-none w-3/4 max-w-none translate-x-full flex-col gap-4 border-l bg-background text-foreground shadow-lg transition-all transition-discrete duration-300 ease-in-out backdrop:bg-black/0 backdrop:transition-all backdrop:transition-discrete backdrop:duration-300 open:flex open:translate-x-0 open:duration-500 open:backdrop:bg-black/50 sm:max-w-sm starting:open:translate-x-full starting:open:backdrop:bg-black/0">
+      <form method="dialog" class="contents">
+        <button autofocus class="absolute top-4 right-4 cursor-pointer rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden">
+          ${icon(.X, "size-4")}<span class="sr-only">${t.nav_close}</span>
+        </button>
+      </form>
+      <div class="flex flex-col gap-1.5 p-4">
+        <h2 id="mobile-nav-title" class="font-semibold text-foreground">${t.nav_menu}</h2>
+      </div>
+      <nav class="flex flex-col gap-3 px-4">
+        ${nav_link(home, t.nav_home, "text-base", p.path == home)?}${nav_items(p, "text-base")?}
+      </nav>
+    </dialog>
+    """?
+}
+
+// The label is in the target language and starts with the visible code, so
+// voice control users can say what they see.
+priv fn language_toggle(p: Page) -> html.Html fails { html.Error } {
+    let target = p.locale.other()
+    let t = target.strings()
+    let class = "${icon_button().replace(" text-sm font-medium", "")} text-xs font-semibold"
+    html.strict"""
+    <a href="${alternate_path(p.path, target)}" hreflang="${target.code()}" lang="${target.code()}" aria-label="${t.language_code} ${t.language_name}" class="$class">${t.language_code}</a>
+    """?
+}
+
+priv fn header(p: Page) -> html.Html fails { html.Error } {
+    let t = p.locale.strings()
+    html.strict"""
+    <header class="sticky top-0 z-40 border-b bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/60">
+      <div class="mx-auto flex h-14 max-w-4xl items-center justify-between px-6">
+        <a href="${p.locale.path("/")}" class="text-lg font-bold">${t.common_site_name}</a>
+        <div class="flex items-center gap-1 md:gap-6">
+          <nav class="hidden items-center gap-6 md:flex">${nav_items(p, "text-sm")?}</nav>
+          ${language_toggle(p)?}
+          <button type="button" class="${icon_button()}" aria-label="${t.nav_dark_mode}" aria-pressed="false" data-theme-toggle>
+            ${icon(.Sun, "hidden size-5 dark:block")}${icon(.Moon, "size-5 dark:hidden")}
+          </button>
+          <div class="md:hidden">${mobile_nav(p)?}</div>
+        </div>
+      </div>
+    </header>
+    """?
+}
+
+priv fn footer(s: Site, p: Page) -> html.Html fails { html.Error } {
+    let t = p.locale.strings()
+    let socials = [
+        ("https://github.com/ktsu2i", "GitHub"),
+        ("https://x.com/ktsu2i", "X"),
+        ("https://www.linkedin.com/in/ktsu2i", "LinkedIn"),
+    ]
+    let links = html.each(socials) { link =>
+        html.strict"""
+        <a href="${link.0}" target="_blank" rel="noopener noreferrer" class="hover:text-foreground transition-colors">${link.1}<span class="sr-only">${t.common_opens_in_new_tab}</span></a>
+        <span class="h-4 w-px shrink-0 bg-border" aria-hidden="true"></span>
+        """?
+    }?
+    html.strict"""
+    <footer class="border-t">
+      <div class="mx-auto max-w-4xl px-6 py-8">
+        <div class="flex flex-col items-center gap-4 sm:flex-row sm:justify-between">
+          <div class="flex items-center gap-4 text-sm text-muted-foreground">
+            $links<a href="${p.locale.path("/feed.xml")}" class="hover:text-foreground transition-colors">RSS</a>
+          </div>
+          <p class="text-sm text-muted-foreground">&copy; ${jst_date(s.now).year} ${t.common_site_name}</p>
+        </div>
+      </div>
+    </footer>
+    """?
+}
+
+pub fn render_page(s: Site, p: Page, body: html.Html) -> str fails { html.Error } {
+    let doc = html.strict"""
+    <!DOCTYPE html>
+    <html lang="${p.locale.code()}">
+    <head>${head(s, p)?}</head>
+    <body class="font-sans antialiased">
+      ${header(p)?}
+      <main class="mx-auto min-h-screen max-w-4xl px-6 py-8">$body</main>
+      ${footer(s, p)?}
+    </body>
+    </html>
+    """?
+    html.Html.into_str(move doc)
+}

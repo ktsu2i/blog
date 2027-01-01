@@ -1,0 +1,26 @@
+/// Tests for OG images.
+namespace blog
+
+test "the bundled fonts unwrap to readable outlines" {
+    provide { std.sys.Host } {
+        for file in ["geist-latin-700-normal.woff", "noto-sans-jp-latin-700-normal.woff"] {
+            let bytes = unwrap_woff(std.sys.Fs.read("$OG_FONT_DIR/$file")?.view_of())?
+            let faces = [text.font.Face.from_bytes(bytes.view_of())?]
+            assert line_path(faces, "A", 10.0, 0.0, 0.0, 0.0)?.starts_with("M")
+        }
+    }
+}
+
+test "titles wrap between words and between CJK characters" {
+    assert wrap_title("one two three", { line => std.text.char_count(line) <= 8 }) == ["one two", "three"]
+    assert wrap_title("日本語のタイトルです", { line => std.text.char_count(line) <= 4 }) == ["日本語の", "タイトル", "です"]
+}
+
+test "punctuation stays with its neighbour" {
+    assert wrap_title("あいう。え", { line => std.text.char_count(line) <= 3 }) == ["あい", "う。え"]
+    assert wrap_title("あい「うえ", { line => std.text.char_count(line) <= 3 }) == ["あい", "「うえ"]
+}
+
+test "explicit line breaks are kept" {
+    assert wrap_title("a\nb", { _ => true }) == ["a", "b"]
+}
